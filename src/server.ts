@@ -1,12 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { loadConfig, PUBLIC_DIR } from './config.ts';
 import { demoState } from './demo.ts';
 import { Store } from './store.ts';
-import type { ClaudeHookPayload, CodexNotifyPayload, DeckState } from './types.ts';
+import type { ClaudeHookPayload, CodexNotifyPayload, ConnectInfo, DeckState } from './types.ts';
 import { Watcher } from './watcher.ts';
 
 const DEMO = process.argv.includes('--demo') || process.env['AGENTDECK_DEMO'] === '1';
@@ -25,6 +25,55 @@ const MIME: Record<string, string> = {
 };
 
 const clients = new Set<ServerResponse>();
+
+let version = '0.0.0';
+void readFile(join(PUBLIC_DIR, '..', 'package.json'), 'utf8')
+  .then((txt) => {
+    const v: unknown = (JSON.parse(txt) as Record<string, unknown>)['version'];
+    if (typeof v === 'string') version = v;
+  })
+  .catch(() => undefined);
+
+/** mdns.sh rewrites ~/.agent-deck/mdns.state every 15 s with the IP it is publishing. */
+async function mdnsState(): Promise<{ active: boolean; ip: string | null }> {
+  const file = join(cfg.home, 'mdns.state');
+  try {
+    const [st, txt] = await Promise.all([stat(file), readFile(file, 'utf8')]);
+    const ip = /^ip=(.+)$/m.exec(txt)?.[1]?.trim() ?? null;
+    return { active: Date.now() - st.mtimeMs < 60_000 && !!ip, ip };
+  } catch {
+    return { active: false, ip: null };
+  }
+}
+
+async function connectInfo(): Promise<ConnectInfo> {
+  if (DEMO) {
+    return {
+      name: cfg.deckName,
+      mdns: { enabled: true, active: true },
+      port: cfg.publicPort,
+      token: 'demo',
+      lanIps: ['192.168.0.12'],
+      mode: 'demo',
+      version,
+      demo: true,
+    };
+  }
+  const mdns = await mdnsState();
+  // Inside Docker the container's own addresses are useless; the host IP comes from mdns.state.
+  const ips = cfg.inDocker ? [] : lanAddresses();
+  if (mdns.ip && !ips.includes(mdns.ip)) ips.unshift(mdns.ip);
+  return {
+    name: cfg.deckName,
+    mdns: { enabled: cfg.mdnsEnabled, active: cfg.mdnsEnabled && mdns.active },
+    port: cfg.publicPort,
+    token: cfg.token,
+    lanIps: ips,
+    mode: cfg.mode,
+    version,
+    demo: false,
+  };
+}
 
 function state(): DeckState {
   return DEMO ? demoState(Date.now()) : store.snapshot(Date.now());
@@ -125,6 +174,7 @@ const server = createServer((req, res) => {
     if (req.method !== 'GET') return send(res, 405, 'method not allowed');
 
     if (path === '/api/state') return send(res, 200, JSON.stringify(state()), MIME['.json']);
+    if (path === '/api/connect') return send(res, 200, JSON.stringify(await connectInfo()), MIME['.json']);
 
     if (path === '/events') {
       res.writeHead(200, {
@@ -155,9 +205,11 @@ function broadcast(): void {
 
 function lanAddresses(): string[] {
   const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    // Virtual interfaces (Docker bridges, VPN tunnels) are not reachable from the iPad.
+    if (/^(docker|br-|veth|utun|bridge|vmnet|lo)/.test(name)) continue;
     for (const ni of list ?? []) {
-      if (ni.family === 'IPv4' && !ni.internal) out.push(ni.address);
+      if (ni.family === 'IPv4' && !ni.internal && !ni.address.startsWith('169.254.')) out.push(ni.address);
     }
   }
   return out;

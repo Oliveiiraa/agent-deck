@@ -9,6 +9,7 @@ set -uo pipefail
 NAME="${1:-agentdeck}"
 PORT="${2:-4777}"
 HOST="$NAME.local"
+STATE="${AGENTDECK_HOME:-$HOME/.agent-deck}/mdns.state"
 OS="$(uname -s)"
 CHILDREN=()
 
@@ -26,11 +27,17 @@ lan_ip() {
   fi
 }
 
+# The dashboard reads this to show the .local link and the host IP (it can't see them from Docker).
+write_state() {
+  local tmp="$STATE.tmp"
+  printf 'name=%s\nip=%s\nport=%s\n' "$NAME" "$1" "$PORT" > "$tmp" 2>/dev/null && mv "$tmp" "$STATE"
+}
+
 stop_children() {
   for pid in "${CHILDREN[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null; done
   CHILDREN=()
 }
-trap 'stop_children; exit 0' INT TERM EXIT
+trap 'stop_children; rm -f "$STATE"; exit 0' INT TERM EXIT
 
 publish() {
   local ip="$1"
@@ -61,6 +68,8 @@ while true; do
     current="$ip"
     if [ -n "$ip" ]; then publish "$ip"; else echo "$(date '+%F %T') sem rede; aguardando"; fi
   fi
+  # Rewritten every loop: its age tells the dashboard the publisher is alive.
+  [ -n "$current" ] && write_state "$current"
   # A publisher that died (e.g. mDNSResponder restarted) is restarted on the next loop.
   for pid in "${CHILDREN[@]:-}"; do
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then current=""; fi

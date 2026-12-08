@@ -42,6 +42,14 @@ export interface DeckConfig {
   /** A session that finished its turn becomes "idle" after this many minutes. */
   idleAfterMinutes: number;
   dailyBudgetUsd: number | null;
+  /** Name published on the LAN as <name>.local (install.sh --name). */
+  deckName: string;
+  /** install.sh set up the mDNS publisher. */
+  mdnsEnabled: boolean;
+  /** Port as seen from other devices (differs from `port` inside Docker). */
+  publicPort: number;
+  /** docker | launchd | systemd | background, as recorded by install.sh. */
+  mode: string | null;
   labels: LabelRule[];
   prices: PriceRule[];
   defaultContextWindow: { claude: number; codex: number };
@@ -98,6 +106,10 @@ function defaults(): DeckConfig {
     sessionTtlMinutes: 90,
     idleAfterMinutes: 10,
     dailyBudgetUsd: null,
+    deckName: 'agentdeck',
+    mdnsEnabled: false,
+    publicPort: 4777,
+    mode: null,
     labels: [],
     prices: DEFAULT_PRICES,
     defaultContextWindow: { claude: 200_000, codex: 272_000 },
@@ -136,7 +148,8 @@ export function loadConfig(): DeckConfig {
     }
   }
   // Precedence: process env > agent-deck.env > config.json > defaults.
-  const env: Record<string, string | undefined> = { ...readEnvFile(join(cfg.home, 'agent-deck.env')) };
+  const fileEnv = readEnvFile(join(cfg.home, 'agent-deck.env'));
+  const env: Record<string, string | undefined> = { ...fileEnv };
   for (const [k, v] of Object.entries(process.env)) if (v) env[k] = v;
   if (env['AGENTDECK_PORT']) cfg.port = Number(env['AGENTDECK_PORT']);
   if (env['AGENTDECK_HOST']) cfg.host = env['AGENTDECK_HOST'];
@@ -145,6 +158,11 @@ export function loadConfig(): DeckConfig {
   if (env['AGENTDECK_CLAUDE_DIR']) cfg.claudeDir = expandHome(env['AGENTDECK_CLAUDE_DIR']);
   if (env['AGENTDECK_CODEX_DIR']) cfg.codexDir = expandHome(env['AGENTDECK_CODEX_DIR']);
   if (env['AGENTDECK_BUDGET_USD']) cfg.dailyBudgetUsd = Number(env['AGENTDECK_BUDGET_USD']);
+  if (env['AGENTDECK_NAME']) cfg.deckName = env['AGENTDECK_NAME'];
+  cfg.mdnsEnabled = env['AGENTDECK_MDNS'] === '1';
+  cfg.mode = env['AGENTDECK_MODE'] ?? null;
+  // agent-deck.env holds the host port; inside Docker AGENTDECK_PORT is the container port.
+  cfg.publicPort = Number(fileEnv['AGENTDECK_PORT'] ?? cfg.port) || cfg.port;
   return cfg;
 }
 

@@ -127,6 +127,18 @@ Sessões que já estavam abertas precisam de `/reload-plugins` (ou de serem reab
 > [!TIP]
 > O iPad e o computador precisam estar na mesma rede. Pra acompanhar de fora de casa, instale o [Tailscale](https://tailscale.com) nos dois e use o IP do Tailscale.
 
+## Conectar outro aparelho pelo próprio painel
+
+No rodapé do painel, o botão **Conectar aparelho** mostra:
+- um QR code pra apontar a câmera do iPad;
+- os links pelo `agentdeck.local`, pelo IP e pelo `localhost`, com botão de copiar e o status de publicação do nome na rede;
+- os passos pra instalar no iPad;
+- os comandos do `agent-deck`.
+
+Assim, qualquer aparelho que já está com o painel aberto serve pra conectar o próximo, sem precisar do terminal.
+
+<p align="center"><img src="docs/images/connect.png" alt="Painel Conectar aparelho" width="80%"></p>
+
 ## Um link bonito pro iPad
 
 No Mac, o instalador publica o painel na rede como **`agentdeck.local`**, usando o Bonjour, o mesmo mecanismo que acha impressoras e AirPlay. No Linux, o equivalente é o avahi. Assim o iPad abre:
@@ -254,3 +266,5 @@ O Node 22.18+ roda o TypeScript direto, sem etapa de build. PRs e issues são be
 ## Licença
 
 [MIT](LICENSE) © Gabriel Oliveira
+
+O QR code usa a [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT, © Kazuhiko Arase), incluída em `public/vendor/`.

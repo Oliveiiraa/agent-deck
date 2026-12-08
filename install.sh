@@ -266,6 +266,8 @@ if [ "$WITH_MDNS" = "1" ]; then
   <key>Label</key><string>dev.agentdeck.mdns</string>
   <key>ProgramArguments</key>
   <array><string>/bin/bash</string><string>$APP_DIR/scripts/mdns.sh</string><string>$DECK_NAME</string><string>$PORT</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>AGENTDECK_HOME</key><string>$AD_HOME</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$AD_HOME/mdns.log</string>
@@ -283,6 +285,7 @@ After=network-online.target avahi-daemon.service
 
 [Service]
 ExecStart=/bin/bash $APP_DIR/scripts/mdns.sh $DECK_NAME $PORT
+Environment=AGENTDECK_HOME=$AD_HOME
 Restart=always
 RestartSec=5
 

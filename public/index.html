@@ -76,11 +76,48 @@
     <span class="conn" id="conn"><i></i><span id="conn-text">Conectando…</span></span>
     <span class="foot-note" id="foot-note">Custos estimados pelo preço de API</span>
     <span class="foot-actions">
+      <button type="button" id="btn-connect" class="chip chip-accent">Conectar aparelho</button>
       <button type="button" id="btn-sound" class="chip">Som: desligado</button>
       <button type="button" id="btn-wake" class="chip">Manter tela ligada</button>
     </span>
   </footer>
 
+  <dialog class="sheet" id="connect" aria-labelledby="connect-title">
+    <header class="sheet-head">
+      <div>
+        <h2 id="connect-title">Conectar aparelho</h2>
+        <p class="sheet-sub">Abra este painel no iPad, no celular ou em outro computador da mesma rede.</p>
+      </div>
+      <button type="button" class="sheet-close" id="connect-close" aria-label="Fechar">✕</button>
+    </header>
+
+    <div class="sheet-body">
+      <div class="qr-col">
+        <div class="qr" id="qr" aria-label="QR code do link"></div>
+        <p class="qr-caption">Aponte a câmera do iPad</p>
+      </div>
+
+      <div class="links-col">
+        <ul class="links" id="connect-links"></ul>
+        <p class="hint" id="connect-short"></p>
+
+        <h3 class="label">No iPad</h3>
+        <ol class="howto">
+          <li>Abra o link no <b>Safari</b>.</li>
+          <li>Toque em <b>Compartilhar → Adicionar à Tela de Início</b>.</li>
+          <li>Abra pelo ícone e toque em <b>Manter tela ligada</b>.</li>
+        </ol>
+      </div>
+    </div>
+
+    <footer class="sheet-foot">
+      <h3 class="label">No terminal do computador</h3>
+      <ul class="cmds" id="connect-cmds"></ul>
+      <p class="sheet-meta" id="connect-meta"></p>
+    </footer>
+  </dialog>
+
+  <script src="/vendor/qrcode.js"></script>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

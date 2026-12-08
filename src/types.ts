@@ -96,3 +96,15 @@ export interface CodexNotifyPayload {
   cwd?: string;
   'last-assistant-message'?: string;
 }
+
+/** What the "Conectar aparelho" panel needs to build links for other devices. */
+export interface ConnectInfo {
+  name: string;
+  mdns: { enabled: boolean; active: boolean };
+  port: number;
+  token: string | null;
+  lanIps: string[];
+  mode: string | null;
+  version: string;
+  demo: boolean;
+}

@@ -425,6 +425,161 @@ document.addEventListener('visibilitychange', () => {
 });
 if (wantWake) void requestWake();
 
+// ───────────────────────── conectar aparelho ─────────────────────────
+/** @typedef {import('../src/types.ts').ConnectInfo} ConnectInfo */
+
+/** navigator.clipboard only exists on https/localhost; the iPad opens us over http, so fall back. */
+async function copyText(/** @type {string} */ text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.append(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
+}
+
+/** @param {string} text */
+function copyButton(text) {
+  const b = el('button', 'copy-btn', 'Copiar');
+  b.type = 'button';
+  b.addEventListener('click', async () => {
+    const ok = await copyText(text);
+    b.textContent = ok ? 'Copiado' : 'Selecione e copie';
+    b.classList.toggle('done', ok);
+    setTimeout(() => {
+      b.textContent = 'Copiar';
+      b.classList.remove('done');
+    }, 1600);
+  });
+  return b;
+}
+
+/** @param {string} text */
+function renderQr(text) {
+  const box = $('qr');
+  box.replaceChildren();
+  // @ts-ignore – global from /vendor/qrcode.js
+  const make = window.qrcode;
+  if (typeof make !== 'function') return;
+  const qr = make(0, 'M');
+  qr.addData(text);
+  qr.make();
+  box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+
+async function openConnect() {
+  const dialog = /** @type {HTMLDialogElement} */ ($('connect'));
+  /** @type {ConnectInfo} */
+  let info;
+  try {
+    const res = await fetch('/api/connect', { cache: 'no-store' });
+    if (!res.ok) throw new Error(String(res.status));
+    info = await res.json();
+  } catch {
+    $('connect-links').replaceChildren(el('li', '', 'Não deu para carregar os dados de conexão. O servidor está rodando?'));
+    dialog.showModal();
+    return;
+  }
+
+  const suffix = info.port === 80 ? '' : `:${info.port}`;
+  const query = info.token ? `?t=${encodeURIComponent(info.token)}` : '';
+  const url = (/** @type {string} */ host) => `http://${host}${suffix}/${query}`;
+
+  /** @type {{ label: string, host: string, badge?: { text: string, ok: boolean }, primary?: boolean }[]} */
+  const entries = [];
+  if (info.mdns.enabled) {
+    entries.push({
+      label: 'Endereço na rede',
+      host: `${info.name}.local`,
+      badge: info.mdns.active ? { text: 'Publicado', ok: true } : { text: 'Indisponível', ok: false },
+      primary: info.mdns.active,
+    });
+  }
+  info.lanIps.forEach((ip, i) => {
+    entries.push({ label: info.lanIps.length > 1 ? `Pelo IP (${i + 1})` : 'Pelo IP', host: ip });
+  });
+  entries.push({ label: 'Neste computador', host: 'localhost' });
+  const primary = entries.find((e) => e.primary) ?? entries.find((e) => e.host !== 'localhost') ?? entries[0];
+  if (primary) primary.primary = true;
+
+  const list = $('connect-links');
+  list.replaceChildren();
+  for (const e of entries) {
+    const li = el('li', e.primary ? 'primary' : '');
+    const top = el('div', 'link-top');
+    top.append(el('span', 'label', e.label));
+    if (e.badge) top.append(el('span', `badge ${e.badge.ok ? 'ok' : 'off'}`, e.badge.text));
+    const row = el('div', 'link-row');
+    const link = url(e.host);
+    row.append(el('code', '', link), copyButton(link));
+    li.append(top, row);
+    list.append(li);
+  }
+
+  const qrTarget = primary ? url(primary.host) : location.href;
+  renderQr(qrTarget);
+
+  const shortHost = info.mdns.active ? `${info.name}.local` : (info.lanIps[0] ?? 'localhost');
+  const hint = $('connect-short');
+  hint.replaceChildren(
+    document.createTextNode('Depois do primeiro acesso o aparelho guarda o token, e o link curto já basta: '),
+    el('code', '', `http://${shortHost}${suffix}`),
+  );
+
+  const cmds = [
+    ['agent-deck', 'mostra estes links'],
+    ['agent-deck status', 'se está rodando'],
+    ['agent-deck rename <nome>', 'troca o nome .local'],
+    ['agent-deck uninstall', 'remove tudo'],
+  ];
+  const ul = $('connect-cmds');
+  ul.replaceChildren();
+  for (const [cmd, desc] of cmds) {
+    const li = el('li');
+    li.append(el('code', '', String(cmd)), el('span', '', String(desc)), copyButton(String(cmd)));
+    ul.append(li);
+  }
+
+  $('connect-meta').textContent = [
+    `Agent Deck v${info.version}`,
+    info.demo ? 'modo demo (links de exemplo)' : info.mode ? `modo ${info.mode}` : null,
+    `porta ${info.port}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  dialog.showModal();
+}
+
+$('btn-connect').addEventListener('click', () => void openConnect());
+$('connect-close').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('connect')).close());
+$('connect').addEventListener('click', (ev) => {
+  // Click on the backdrop (outside the sheet's box) closes it.
+  const d = /** @type {HTMLDialogElement} */ ($('connect'));
+  if (ev.target !== d) return;
+  const r = d.getBoundingClientRect();
+  const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  if (!inside) d.close();
+});
+
 // ───────────────────────── data ─────────────────────────
 
 /** @type {DeckState | null} */
