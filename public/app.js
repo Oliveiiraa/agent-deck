@@ -580,6 +580,100 @@ $('connect').addEventListener('click', (ev) => {
   if (!inside) d.close();
 });
 
+// ───────────────────────── atualização ─────────────────────────
+/** @typedef {import('../src/types.ts').UpdateInfo} UpdateInfo */
+
+/** Version the page was loaded with; when the server comes back newer, reload to get the new UI. */
+/** @type {string | null} */
+let loadedVersion = null;
+/** @type {UpdateInfo | null} */
+let updateInfo = null;
+
+function renderUpdate(/** @type {DeckState} */ s) {
+  const info = s.app.update;
+  updateInfo = info;
+  loadedVersion ??= s.app.version;
+  if (s.app.version !== loadedVersion) {
+    setTimeout(() => location.reload(), 800);
+    return;
+  }
+  const btn = $('btn-update');
+  const recent = info.statusAt !== null && Date.now() - info.statusAt < 10 * 60_000;
+  let state = '';
+  if (info.status === 'running' || info.status === 'requested') state = 'running';
+  else if (info.status === 'failed' && recent) state = 'failed';
+  else if (info.available) state = 'available';
+  else if (info.status === 'done' && recent) state = 'done';
+
+  btn.hidden = state === '';
+  btn.dataset['state'] = state;
+  btn.textContent =
+    state === 'running' ? 'Atualizando…'
+    : state === 'failed' ? 'Falha ao atualizar'
+    : state === 'done' ? `Atualizado · v${s.app.version}`
+    : `Atualizar para v${info.latest}`;
+}
+
+function openUpdate() {
+  const info = updateInfo;
+  if (!info) return;
+  const dialog = /** @type {HTMLDialogElement} */ ($('update'));
+  const go = /** @type {HTMLButtonElement} */ ($('update-go'));
+  const msg = $('update-msg');
+  const cmd = $('update-cmd');
+  const changes = /** @type {HTMLAnchorElement} */ ($('update-changes'));
+  changes.href = info.changesUrl;
+  msg.classList.remove('err');
+
+  if (info.status === 'failed') {
+    $('update-title').textContent = 'A atualização falhou';
+    $('update-sub').textContent = info.latest ? `Versão nova: v${info.latest}` : '';
+    msg.textContent = info.message ?? 'Veja ~/.agent-deck/update.log no computador.';
+    msg.classList.add('err');
+  } else if (info.status === 'running' || info.status === 'requested') {
+    $('update-title').textContent = 'Atualizando…';
+    $('update-sub').textContent = info.latest ? `Instalando a v${info.latest}` : '';
+    msg.textContent = 'O painel reinicia sozinho e volta em seguida. No Docker, a imagem é reconstruída, o que leva um ou dois minutos.';
+  } else {
+    $('update-title').textContent = 'Nova versão disponível';
+    $('update-sub').textContent = `Você está na v${info.current}. A v${info.latest} já saiu.`;
+    msg.textContent = info.canAuto
+      ? 'A atualização roda no computador (também no modo Docker). O painel fica fora do ar por alguns segundos e volta sozinho na versão nova.'
+      : 'Esta instalação não tem o atualizador do painel. Rode no terminal do computador:';
+  }
+
+  const busy = info.status === 'running' || info.status === 'requested';
+  go.hidden = !info.canAuto || busy || (!info.available && info.status !== 'failed');
+  go.disabled = false;
+  go.textContent = info.status === 'failed' ? 'Tentar de novo' : 'Atualizar agora';
+  cmd.hidden = info.canAuto && info.status !== 'failed';
+  cmd.replaceChildren(el('code', '', 'agent-deck update'), copyButton('agent-deck update'));
+  dialog.showModal();
+}
+
+$('btn-update').addEventListener('click', openUpdate);
+$('update-close').addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('update')).close());
+$('update-go').addEventListener('click', async () => {
+  const go = /** @type {HTMLButtonElement} */ ($('update-go'));
+  go.disabled = true;
+  go.textContent = 'Pedindo…';
+  try {
+    const res = await fetch('/api/update', { method: 'POST' });
+    const body = await res.json().catch(() => ({ ok: false, message: 'Resposta inválida' }));
+    if (!res.ok || !body.ok) throw new Error(body.message);
+    $('update-title').textContent = 'Atualizando…';
+    $('update-msg').textContent = 'Pedido enviado. O painel reinicia sozinho e volta em seguida na versão nova.';
+    go.hidden = true;
+  } catch (err) {
+    const m = $('update-msg');
+    m.textContent = err instanceof Error && err.message ? err.message : 'Não deu para pedir a atualização.';
+    m.classList.add('err');
+    $('update-cmd').hidden = false;
+    go.disabled = false;
+    go.textContent = 'Tentar de novo';
+  }
+});
+
 // ───────────────────────── data ─────────────────────────
 
 /** @type {DeckState | null} */
@@ -602,6 +696,7 @@ function onState(/** @type {DeckState} */ s) {
   renderToday(s);
   renderFeed(s);
   renderFoot(s);
+  renderUpdate(s);
 }
 
 function connect() {
@@ -616,7 +711,10 @@ function connect() {
   };
   es.onerror = () => {
     conn.className = 'conn bad';
-    $('conn-text').textContent = 'Sem conexão com o Mac, tentando de novo…';
+    const updating = updateInfo && (updateInfo.status === 'running' || updateInfo.status === 'requested');
+    $('conn-text').textContent = updating
+      ? 'Atualizando… o painel volta sozinho em instantes'
+      : 'Sem conexão com o Mac, tentando de novo…';
   };
 }
 

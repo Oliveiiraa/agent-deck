@@ -63,7 +63,8 @@ else
     git clone --depth 1 --quiet "$REPO_URL" "$APP_DIR"
   fi
 fi
-chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/scripts/mdns.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
+chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/scripts/mdns.sh" \
+  "$APP_DIR/scripts/updater.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
 
 # ───────────── 2. Configuração (~/.agent-deck) ─────────────
 mkdir -p "$AD_HOME"
@@ -106,6 +107,8 @@ fi
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
+# The dashboard drops update requests here (mounted read-write into the container).
+mkdir -p "$AD_HOME/requests"
 CODEX_IN_USE=0; [ -d "$CODEX_DIR/sessions" ] && CODEX_IN_USE=1
 # Created up front so Docker doesn't create them as root.
 mkdir -p "$CLAUDE_DIR/projects" "$CODEX_DIR/sessions"
@@ -243,6 +246,74 @@ fi
 ln -sf "$APP_DIR/bin/agent-deck" "$CLI_LINK"
 set_var AGENTDECK_CLI "$CLI_LINK"
 ok "Comando agent-deck instalado em $CLI_LINK"
+
+# ───────────── 3d. Atualizador (botão "Atualizar" no painel) ─────────────
+# A host-side job that runs `agent-deck update` when the dashboard asks. It runs on the host,
+# so it also works in Docker mode (it pulls and rebuilds the container).
+UPDATER_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.updater.plist"
+UPDATER_PATH_UNIT="$HOME/.config/systemd/user/agent-deck-updater.path"
+UPDATER_SVC_UNIT="$HOME/.config/systemd/user/agent-deck-updater.service"
+if [ "${AGENTDECK_UPDATING:-0}" = "1" ]; then
+  : # Running inside the updater itself: leave it alone.
+else
+  if [ -f "$UPDATER_PLIST" ]; then launchctl bootout "gui/$(id -u)" "$UPDATER_PLIST" 2>/dev/null || true; rm -f "$UPDATER_PLIST"; fi
+  if [ -f "$UPDATER_PATH_UNIT" ]; then
+    systemctl --user disable --now agent-deck-updater.path >/dev/null 2>&1 || true
+    rm -f "$UPDATER_PATH_UNIT" "$UPDATER_SVC_UNIT"; systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
+  set_var AGENTDECK_UPDATER 0
+  # launchd/systemd start jobs with a minimal PATH; keep the one that found docker/node/claude/git.
+  UPDATER_ENV_PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin"
+  if [ "$OS" = "Darwin" ]; then
+    cat > "$UPDATER_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.agentdeck.updater</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$APP_DIR/scripts/updater.sh</string></array>
+  <key>WatchPaths</key>
+  <array><string>$AD_HOME/requests/update.request</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>AGENTDECK_HOME</key><string>$AD_HOME</string>
+    <key>PATH</key><string>$UPDATER_ENV_PATH</string>
+  </dict>
+  <key>StandardOutPath</key><string>$AD_HOME/update.log</string>
+  <key>StandardErrorPath</key><string>$AD_HOME/update.log</string>
+</dict>
+</plist>
+PLIST
+    launchctl bootstrap "gui/$(id -u)" "$UPDATER_PLIST" && set_var AGENTDECK_UPDATER 1
+  elif [ "$SERVICE_MODE" != "background" ] && systemctl --user show-environment >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$UPDATER_PATH_UNIT")"
+    cat > "$UPDATER_SVC_UNIT" <<UNIT
+[Unit]
+Description=Agent Deck updater
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/scripts/updater.sh
+Environment=AGENTDECK_HOME=$AD_HOME
+Environment=PATH=$UPDATER_ENV_PATH
+UNIT
+    cat > "$UPDATER_PATH_UNIT" <<UNIT
+[Unit]
+Description=Agent Deck update requests
+
+[Path]
+PathExists=$AD_HOME/requests/update.request
+Unit=agent-deck-updater.service
+
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload
+    systemctl --user enable --now agent-deck-updater.path >/dev/null && set_var AGENTDECK_UPDATER 1
+  fi
+  [ "$(get_var AGENTDECK_UPDATER)" = "1" ] && ok "Atualização pelo painel ativada"
+fi
 
 # ───────────── 3c. Nome bonito na rede: <nome>.local ─────────────
 MDNS_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.mdns.plist"

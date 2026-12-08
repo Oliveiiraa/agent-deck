@@ -21,3 +21,6 @@ services:
       - ${AGENTDECK_CLAUDE_HOST_DIR:-${HOME}/.claude}/projects:/claude/projects:ro
       - ${AGENTDECK_CODEX_HOST_DIR:-${HOME}/.codex}/sessions:/codex/sessions:ro
       - ${AGENTDECK_HOME:-${HOME}/.agent-deck}:/data:ro
+      # Única pasta gravável: o botão "Atualizar" do painel deixa o pedido aqui, e o
+      # atualizador que roda no computador (fora do container) faz a atualização.
+      - ${AGENTDECK_HOME:-${HOME}/.agent-deck}/requests:/data/requests

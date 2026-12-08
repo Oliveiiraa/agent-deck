@@ -50,6 +50,12 @@ export interface DeckConfig {
   publicPort: number;
   /** docker | launchd | systemd | background, as recorded by install.sh. */
   mode: string | null;
+  /** owner/repo used for update checks. */
+  repoSlug: string;
+  /** Check GitHub for new versions (AGENTDECK_UPDATE_CHECK=0 turns it off). */
+  updateCheck: boolean;
+  /** install.sh set up the host-side updater, so the panel can trigger updates. */
+  updaterEnabled: boolean;
   labels: LabelRule[];
   prices: PriceRule[];
   defaultContextWindow: { claude: number; codex: number };
@@ -57,6 +63,16 @@ export interface DeckConfig {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const PUBLIC_DIR = join(ROOT, 'public');
+
+export function appVersion(): string {
+  try {
+    const pkg: unknown = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    const v = isRecord(pkg) ? pkg['version'] : null;
+    return typeof v === 'string' ? v : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
 
 /**
  * API list prices used for the cost estimate. Subscription plans (Pro/Max, ChatGPT)
@@ -110,6 +126,9 @@ function defaults(): DeckConfig {
     mdnsEnabled: false,
     publicPort: 4777,
     mode: null,
+    repoSlug: 'Oliveiiraa/agent-deck',
+    updateCheck: true,
+    updaterEnabled: false,
     labels: [],
     prices: DEFAULT_PRICES,
     defaultContextWindow: { claude: 200_000, codex: 272_000 },
@@ -161,6 +180,9 @@ export function loadConfig(): DeckConfig {
   if (env['AGENTDECK_NAME']) cfg.deckName = env['AGENTDECK_NAME'];
   cfg.mdnsEnabled = env['AGENTDECK_MDNS'] === '1';
   cfg.mode = env['AGENTDECK_MODE'] ?? null;
+  if (env['AGENTDECK_REPO_SLUG']) cfg.repoSlug = env['AGENTDECK_REPO_SLUG'];
+  cfg.updateCheck = env['AGENTDECK_UPDATE_CHECK'] !== '0';
+  cfg.updaterEnabled = env['AGENTDECK_UPDATER'] === '1';
   // agent-deck.env holds the host port; inside Docker AGENTDECK_PORT is the container port.
   cfg.publicPort = Number(fileEnv['AGENTDECK_PORT'] ?? cfg.port) || cfg.port;
   return cfg;

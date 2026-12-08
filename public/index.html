@@ -76,6 +76,7 @@
     <span class="conn" id="conn"><i></i><span id="conn-text">Conectando…</span></span>
     <span class="foot-note" id="foot-note">Custos estimados pelo preço de API</span>
     <span class="foot-actions">
+      <button type="button" id="btn-update" class="chip chip-update" hidden></button>
       <button type="button" id="btn-connect" class="chip chip-accent">Conectar aparelho</button>
       <button type="button" id="btn-sound" class="chip">Som: desligado</button>
       <button type="button" id="btn-wake" class="chip">Manter tela ligada</button>
@@ -115,6 +116,24 @@
       <ul class="cmds" id="connect-cmds"></ul>
       <p class="sheet-meta" id="connect-meta"></p>
     </footer>
+  </dialog>
+
+  <dialog class="sheet sheet-sm" id="update" aria-labelledby="update-title">
+    <header class="sheet-head">
+      <div>
+        <h2 id="update-title">Nova versão disponível</h2>
+        <p class="sheet-sub" id="update-sub"></p>
+      </div>
+      <button type="button" class="sheet-close" id="update-close" aria-label="Fechar">✕</button>
+    </header>
+    <div class="update-body">
+      <p class="update-msg" id="update-msg"></p>
+      <div class="update-cmd" id="update-cmd" hidden></div>
+      <div class="update-actions">
+        <button type="button" class="btn-primary" id="update-go">Atualizar agora</button>
+        <a class="btn-ghost" id="update-changes" target="_blank" rel="noopener">Ver novidades</a>
+      </div>
+    </div>
   </dialog>
 
   <script src="/vendor/qrcode.js"></script>

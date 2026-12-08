@@ -8,7 +8,7 @@ import type {
   ClaudeHookPayload,
   CodexNotifyPayload,
   DayTotals,
-  DeckState,
+  DeckSnapshot,
   FeedEvent,
   FeedKind,
   Provider,
@@ -605,7 +605,7 @@ export class Store {
     if (this.feed.length > FEED_MAX) this.feed.length = FEED_MAX;
   }
 
-  snapshot(now: number): DeckState {
+  snapshot(now: number): DeckSnapshot {
     this.rollDay(now);
     const ttl = this.cfg.sessionTtlMinutes * MIN;
     const agents: AgentSnapshot[] = [];

@@ -1,4 +1,4 @@
-import type { AgentSnapshot, AgentStatus, DeckState, FeedEvent, Provider } from './types.ts';
+import type { AgentSnapshot, AgentStatus, DeckSnapshot, FeedEvent, Provider } from './types.ts';
 
 /** Synthetic, slowly-changing state so the dashboard can be previewed without real sessions. */
 
@@ -139,7 +139,7 @@ function noise(seed: number): number {
 
 const T0 = Date.now();
 
-export function demoState(now: number): DeckState {
+export function demoState(now: number): DeckSnapshot {
   const tick = Math.floor((now - T0) / 6000);
   const agents: AgentSnapshot[] = AGENTS.map((a, i) => {
     const action = a.actions.length ? a.actions[(tick + i) % a.actions.length]! : null;

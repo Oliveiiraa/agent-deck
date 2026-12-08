@@ -3,9 +3,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize } from 'node:path';
-import { loadConfig, PUBLIC_DIR } from './config.ts';
+import { appVersion, loadConfig, PUBLIC_DIR } from './config.ts';
 import { demoState } from './demo.ts';
 import { Store } from './store.ts';
+import { Updates } from './updates.ts';
 import type { ClaudeHookPayload, CodexNotifyPayload, ConnectInfo, DeckState } from './types.ts';
 import { Watcher } from './watcher.ts';
 
@@ -26,13 +27,8 @@ const MIME: Record<string, string> = {
 
 const clients = new Set<ServerResponse>();
 
-let version = '0.0.0';
-void readFile(join(PUBLIC_DIR, '..', 'package.json'), 'utf8')
-  .then((txt) => {
-    const v: unknown = (JSON.parse(txt) as Record<string, unknown>)['version'];
-    if (typeof v === 'string') version = v;
-  })
-  .catch(() => undefined);
+const version = appVersion();
+const updates = new Updates(cfg, version);
 
 /** mdns.sh rewrites ~/.agent-deck/mdns.state every 15 s with the IP it is publishing. */
 async function mdnsState(): Promise<{ active: boolean; ip: string | null }> {
@@ -76,7 +72,8 @@ async function connectInfo(): Promise<ConnectInfo> {
 }
 
 function state(): DeckState {
-  return DEMO ? demoState(Date.now()) : store.snapshot(Date.now());
+  const s = DEMO ? demoState(Date.now()) : store.snapshot(Date.now());
+  return { ...s, app: { version, update: updates.info() } };
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -171,6 +168,13 @@ const server = createServer((req, res) => {
       );
     }
 
+    if (path === '/api/update' && req.method === 'POST') {
+      if (DEMO) return send(res, 409, JSON.stringify({ ok: false, message: 'Indisponível no modo demo' }), MIME['.json']);
+      const r = await updates.request();
+      broadcast();
+      return send(res, r.ok ? 202 : 409, JSON.stringify(r), MIME['.json']);
+    }
+
     if (req.method !== 'GET') return send(res, 405, 'method not allowed');
 
     if (path === '/api/state') return send(res, 200, JSON.stringify(state()), MIME['.json']);
@@ -216,6 +220,7 @@ function lanAddresses(): string[] {
 }
 
 async function main(): Promise<void> {
+  if (!DEMO) updates.start();
   if (!DEMO) {
     await watcher.discover();
     await watcher.poll();

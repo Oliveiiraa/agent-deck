@@ -66,6 +66,7 @@ cmd_url() {
 
 cmd_status() {
   bold "Agent Deck"
+  echo "  Versão:    $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$APP_DIR/package.json" | head -n 1)"
   echo "  Modo:      $MODE"
   echo "  Porta:     $PORT"
   echo "  Código:    $APP_DIR"

@@ -23,6 +23,18 @@ if [ -f "$PLIST" ]; then
   launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null
   rm -f "$PLIST" && ok "Serviço do macOS removido"
 fi
+UPDATER_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.updater.plist"
+if [ -f "$UPDATER_PLIST" ]; then
+  launchctl bootout "gui/$(id -u)" "$UPDATER_PLIST" 2>/dev/null
+  rm -f "$UPDATER_PLIST" && ok "Atualizador removido"
+fi
+if [ -f "$HOME/.config/systemd/user/agent-deck-updater.path" ]; then
+  systemctl --user disable --now agent-deck-updater.path >/dev/null 2>&1
+  rm -f "$HOME/.config/systemd/user/agent-deck-updater.path" "$HOME/.config/systemd/user/agent-deck-updater.service"
+  systemctl --user daemon-reload >/dev/null 2>&1
+  ok "Atualizador removido"
+fi
+
 MDNS_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.mdns.plist"
 if [ -f "$MDNS_PLIST" ]; then
   launchctl bootout "gui/$(id -u)" "$MDNS_PLIST" 2>/dev/null

@@ -139,6 +139,17 @@ Assim, qualquer aparelho que já está com o painel aberto serve pra conectar o 
 
 <p align="center"><img src="docs/images/connect.png" alt="Painel Conectar aparelho" width="80%"></p>
 
+## Atualizações
+
+O painel confere no GitHub a cada 6 horas se saiu uma versão nova. Quando sai, aparece **Atualizar para vX** no rodapé. Com um toque:
+
+1. O painel deixa um pedido em `~/.agent-deck/requests/`. Ele mesmo não executa nada.
+2. Um atualizador pequeno, que roda no computador (launchd no macOS, systemd no Linux), vê o pedido e roda `agent-deck update`.
+3. O `agent-deck update` baixa a versão nova e reinstala no mesmo modo. **No Docker, ele reconstrói o container.**
+4. O painel fica fora do ar por alguns segundos e recarrega sozinho na versão nova.
+
+Pelo terminal, o mesmo processo é `agent-deck update`. O andamento fica em `~/.agent-deck/update.log`. Pra desligar a checagem de versão, coloque `AGENTDECK_UPDATE_CHECK=0` no `~/.agent-deck/agent-deck.env`. O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
+
 ## Um link bonito pro iPad
 
 No Mac, o instalador publica o painel na rede como **`agentdeck.local`**, usando o Bonjour, o mesmo mecanismo que acha impressoras e AirPlay. No Linux, o equivalente é o avahi. Assim o iPad abre:

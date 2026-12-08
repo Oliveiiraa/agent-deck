@@ -65,8 +65,25 @@ export interface FeedEvent {
   text: string;
 }
 
+export type UpdateStatus = 'idle' | 'requested' | 'running' | 'done' | 'failed';
+
+export interface UpdateInfo {
+  current: string;
+  latest: string | null;
+  available: boolean;
+  /** The host-side updater is installed, so the panel can trigger the update. */
+  canAuto: boolean;
+  status: UpdateStatus;
+  statusAt: number | null;
+  message: string | null;
+  checkedAt: number | null;
+  changesUrl: string;
+}
+
 export interface DeckState {
   now: number;
+  /** Version of the running server and update state. */
+  app: { version: string; update: UpdateInfo };
   agents: AgentSnapshot[];
   today: DayTotals;
   feed: FeedEvent[];
@@ -108,3 +125,6 @@ export interface ConnectInfo {
   version: string;
   demo: boolean;
 }
+
+/** Everything in DeckState except the app/update block, which the server adds. */
+export type DeckSnapshot = Omit<DeckState, 'app'>;
