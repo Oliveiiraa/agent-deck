@@ -38,6 +38,8 @@ export interface AgentSnapshot {
   /** Activity events per minute, oldest → newest, last 30 minutes. */
   activity: number[];
   hooked: boolean;
+  /** A permission prompt waiting for an answer from the panel (remote approval on). */
+  approval: { id: string; tool: string; detail: string; expiresAt: number } | null;
 }
 
 export interface ModelTotals {
@@ -54,7 +56,7 @@ export interface DayTotals {
   byModel: Record<string, ModelTotals>;
 }
 
-export type FeedKind = 'needs_input' | 'done' | 'started' | 'resumed' | 'ended';
+export type FeedKind = 'needs_input' | 'done' | 'started' | 'resumed' | 'ended' | 'decided';
 
 export interface FeedEvent {
   at: number;

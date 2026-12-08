@@ -8,7 +8,7 @@ function snap(over: Partial<AgentSnapshot>): AgentSnapshot {
     id: 'a1', provider: 'claude', label: 'release-bot', color: null, project: 'release-bot', cwd: '/p', branch: 'main',
     model: 'claude-opus-4-5', status: 'working', statusReason: null, statusSince: 0, action: null, lastMessage: null,
     lastActivity: 0, startedAt: 0, contextUsed: 0, contextWindow: 200_000, tokens: 0, costUsd: 0, subagents: 0,
-    activity: [], hooked: true, ...over,
+    activity: [], hooked: true, approval: null, ...over,
   };
 }
 

@@ -176,6 +176,10 @@ export function demoState(now: number): DeckSnapshot {
       subagents: a.subagents,
       activity,
       hooked: true,
+      approval:
+        a.baseStatus === 'needs_input'
+          ? { id: 'demo', tool: 'Bash', detail: 'git push origin main', expiresAt: now + 42_000 }
+          : null,
     };
   });
 

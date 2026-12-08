@@ -643,6 +643,14 @@ export class Store {
     return { label: s.cwd ? basename(s.cwd) : s.id.slice(0, 8), color: null };
   }
 
+  /** Records a decision taken on the panel (remote approval) in the feed. */
+  logDecision(sessionId: string, text: string): void {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    const { label } = this.labelOf(s);
+    this.pushFeed(this.feedEvent(s, label, 'decided', text, Date.now()));
+  }
+
   private pushFeed(e: FeedEvent): void {
     if (!this.warm) return;
     this.feed.unshift(e);
@@ -715,6 +723,7 @@ export class Store {
         subagents,
         activity: buckets,
         hooked: s.hook !== null,
+        approval: null,
       });
     }
 

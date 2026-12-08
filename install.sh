@@ -420,10 +420,12 @@ fi
 if [ "$WITH_HOOKS" = "1" ]; then
   if command -v claude >/dev/null 2>&1; then
     say "Instalando o plugin agent-deck no Claude Code"
-    claude plugin marketplace add "$APP_DIR" >/dev/null 2>&1 \
-      || claude plugin marketplace update agent-deck >/dev/null 2>&1 || true
+    claude plugin marketplace add "$APP_DIR" >/dev/null 2>&1 || true
+    # Re-read the marketplace so a newer plugin version (new hooks) is picked up on updates.
+    claude plugin marketplace update agent-deck >/dev/null 2>&1 || true
     if claude plugin install agent-deck@agent-deck >/dev/null 2>&1 \
       || claude plugin list 2>/dev/null | grep -q 'agent-deck@agent-deck'; then
+      claude plugin update agent-deck@agent-deck >/dev/null 2>&1 || true
       ok "Plugin instalado. Sessões já abertas: rode /reload-plugins ou reabra."
     elif command -v node >/dev/null 2>&1; then
       warn "Não deu para instalar o plugin; usando hooks no settings.json (Claude Code antigo)."

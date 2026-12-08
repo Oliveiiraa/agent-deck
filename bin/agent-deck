@@ -361,6 +361,39 @@ cmd_notify() {
   esac
 }
 
+cmd_approvals() {
+  case "${1:-status}" in
+    status)
+      if [ "$(get_var AGENTDECK_REMOTE_APPROVAL)" = "1" ]; then
+        ok "Aprovar pelo painel: ligado (espera até $(get_var AGENTDECK_APPROVAL_WAIT | sed 's/^$/60/')s)"
+      else
+        echo "Aprovar pelo painel: desligado. Para ligar: agent-deck approvals on"
+      fi ;;
+    on)
+      local wait="${2:-60}"
+      [[ "$wait" =~ ^[0-9]+$ ]] && [ "$wait" -ge 10 ] && [ "$wait" -le 600 ] || die "Uso: agent-deck approvals on [segundos de espera, 10–600]"
+      bold "Aprovar pedidos de permissão pelo painel"
+      echo "  Quem abrir o painel (ou seja, quem tiver o token) poderá permitir comandos que seus agentes"
+      echo "  pedirem para rodar nesta máquina. Ligue só se o painel estiver numa rede e num aparelho seus."
+      echo "  Enquanto o painel espera (até ${wait}s), o pedido pode demorar a aparecer no terminal; sem"
+      echo "  resposta no painel, o Claude Code pergunta normalmente. Nada é permitido sozinho."
+      echo
+      if [ -t 0 ]; then
+        printf 'Ligar? [s/N] '; read -r ans
+        case "$ans" in s|S|sim|y|Y) ;; *) echo "Nada mudou."; return 0 ;; esac
+      fi
+      set_var AGENTDECK_REMOTE_APPROVAL 1
+      set_var AGENTDECK_APPROVAL_WAIT "$wait"
+      cmd_restart >/dev/null
+      ok "Ligado. Rode /reload-plugins nas sessões abertas do Claude Code." ;;
+    off)
+      set_var AGENTDECK_REMOTE_APPROVAL 0
+      cmd_restart >/dev/null
+      ok "Desligado: os pedidos de permissão voltam a ser só no terminal." ;;
+    *) die "Uso: agent-deck approvals [status|on [segundos]|off]" ;;
+  esac
+}
+
 cmd_open() {
   if [ "$OS" = "Darwin" ]; then open "$(local_url)"
   elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$(local_url)" >/dev/null 2>&1
@@ -386,6 +419,7 @@ $(bold "agent-deck") — gerencia o Agent Deck instalado nesta máquina
   agent-deck restart      Reinicia o servidor
   agent-deck stop|start   Para ou inicia
   agent-deck notify       Avisos no celular (ntfy, Telegram ou webhook) quando um agente precisa de você
+  agent-deck approvals    Liga/desliga aprovar pedidos de permissão pelo painel (desligado por padrão)
   agent-deck rename deck  Troca o endereço do iPad para http://deck.local
   agent-deck config       Edita nomes, orçamento e preços (~/.agent-deck/config.json)
   agent-deck update       Baixa a versão nova e reinstala
@@ -398,6 +432,7 @@ case "${1:-url}" in
   status) cmd_status ;;
   doctor) cmd_doctor ;;
   notify) shift; cmd_notify "$@" ;;
+  approvals|approval) shift; cmd_approvals "$@" ;;
   open) cmd_open ;;
   logs|log) cmd_logs ;;
   start) cmd_start ;;

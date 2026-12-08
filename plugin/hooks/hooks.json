@@ -64,8 +64,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/send.sh\"",
-            "timeout": 5
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/approve.sh\"",
+            "timeout": 660
           }
         ]
       }

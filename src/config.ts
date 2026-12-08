@@ -59,6 +59,10 @@ export interface DeckConfig {
   updaterEnabled: boolean;
   /** Phone notifications (ntfy, Telegram, webhook). */
   notify: NotifySettings;
+  /** Answer Claude Code permission prompts from the panel (opt-in). */
+  remoteApproval: boolean;
+  /** How long the PermissionRequest hook waits for the panel, in seconds. */
+  approvalWaitSec: number;
   labels: LabelRule[];
   prices: PriceRule[];
   defaultContextWindow: { claude: number; codex: number };
@@ -133,6 +137,8 @@ export function defaults(): DeckConfig {
     updateCheck: true,
     updaterEnabled: false,
     notify: notifySettings({}),
+    remoteApproval: false,
+    approvalWaitSec: 60,
     labels: [],
     prices: DEFAULT_PRICES,
     defaultContextWindow: { claude: 200_000, codex: 272_000 },
@@ -188,6 +194,9 @@ export function loadConfig(): DeckConfig {
   cfg.updateCheck = env['AGENTDECK_UPDATE_CHECK'] !== '0';
   cfg.updaterEnabled = env['AGENTDECK_UPDATER'] === '1';
   cfg.notify = notifySettings(env);
+  cfg.remoteApproval = env['AGENTDECK_REMOTE_APPROVAL'] === '1';
+  const wait = Number(env['AGENTDECK_APPROVAL_WAIT']);
+  if (Number.isFinite(wait) && wait > 0) cfg.approvalWaitSec = Math.min(600, Math.round(wait));
   // agent-deck.env holds the host port; inside Docker AGENTDECK_PORT is the container port.
   cfg.publicPort = Number(fileEnv['AGENTDECK_PORT'] ?? cfg.port) || cfg.port;
   return cfg;

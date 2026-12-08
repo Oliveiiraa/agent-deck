@@ -65,7 +65,8 @@ function tickClock() {
  *   stateLabel: HTMLElement, stateTime: HTMLElement, meta: HTMLElement,
  *   nowTool: HTMLElement, nowDetail: HTMLElement, nowTime: HTMLElement, msg: HTMLElement,
  *   ctxBar: HTMLElement, ctxFill: HTMLElement, ctxPct: HTMLElement, tokens: HTMLElement, cost: HTMLElement,
- *   spark: SVGSVGElement, bars: SVGRectElement[]
+ *   spark: SVGSVGElement, bars: SVGRectElement[],
+ *   approve: HTMLElement, allowBtn: HTMLButtonElement, denyBtn: HTMLButtonElement, approveTime: HTMLElement
  * }} CardRefs
  */
 
@@ -95,6 +96,17 @@ function createCard() {
   const nowDetail = el('span', 'now-detail');
   const nowTime = el('span', 'now-time');
   nowRow.append(nowTool, nowDetail, nowTime);
+
+  const approve = el('div', 'approve');
+  const allowBtn = /** @type {HTMLButtonElement} */ (el('button', 'ap-allow', 'Permitir'));
+  const denyBtn = /** @type {HTMLButtonElement} */ (el('button', 'ap-deny', 'Negar'));
+  allowBtn.type = 'button';
+  denyBtn.type = 'button';
+  const approveTime = el('span', 'ap-time');
+  approve.append(allowBtn, denyBtn, approveTime);
+  approve.hidden = true;
+  allowBtn.addEventListener('click', () => void decide(approve, allowBtn, 'allow'));
+  denyBtn.addEventListener('click', () => void decide(approve, denyBtn, 'deny'));
 
   const msg = el('p', 'msg');
 
@@ -133,10 +145,11 @@ function createCard() {
   mAct.append(el('div', 'mk', '30 min'), spark);
 
   metrics.append(mCtx, mTok, mCost, mAct);
-  root.append(top, head, meta, nowRow, msg, metrics);
+  root.append(top, head, meta, nowRow, approve, msg, metrics);
   return {
     root, name, color, prov, subs, stateLabel, stateTime, meta,
     nowTool, nowDetail, nowTime, msg, ctxBar, ctxFill, ctxPct, tokens, cost, spark, bars,
+    approve, allowBtn, denyBtn, approveTime,
   };
 }
 
@@ -173,6 +186,19 @@ function updateCard(c, a, t) {
     c.nowTime.textContent = '';
   }
 
+  if (a.approval && a.status === 'needs_input') {
+    if (c.approve.dataset['id'] !== a.approval.id) {
+      c.approve.dataset['id'] = a.approval.id;
+      resetApprove(c.approve);
+    }
+    c.approve.hidden = false;
+    const left = Math.max(0, Math.round((a.approval.expiresAt - t) / 1000));
+    c.approveTime.textContent = left > 0 ? `expira em ${left}s` : 'responda no terminal';
+  } else {
+    c.approve.hidden = true;
+    delete c.approve.dataset['id'];
+  }
+
   c.msg.textContent = a.lastMessage ?? '';
 
   const pct = a.contextWindow > 0 ? Math.min(100, (a.contextUsed / a.contextWindow) * 100) : 0;
@@ -191,6 +217,50 @@ function updateCard(c, a, t) {
     r.setAttribute('height', String(h));
     r.setAttribute('class', v === 0 ? 'zero' : '');
   });
+}
+
+/** @param {HTMLElement} box */
+function resetApprove(box) {
+  box.classList.remove('busy');
+  box.querySelectorAll('button').forEach((b) => {
+    b.disabled = false;
+    delete b.dataset['armed'];
+    b.textContent = b.classList.contains('ap-allow') ? 'Permitir' : 'Negar';
+  });
+}
+
+/**
+ * Two taps: the first arms the button (avoids accidental approvals on a touch screen),
+ * the second sends the decision.
+ * @param {HTMLElement} box @param {HTMLButtonElement} btn @param {'allow' | 'deny'} decision
+ */
+async function decide(box, btn, decision) {
+  const id = box.dataset['id'];
+  if (!id) return;
+  if (btn.dataset['armed'] !== '1') {
+    resetApprove(box);
+    btn.dataset['armed'] = '1';
+    btn.textContent = decision === 'allow' ? 'Toque de novo para permitir' : 'Toque de novo para negar';
+    setTimeout(() => {
+      if (btn.dataset['armed'] === '1' && box.dataset['id'] === id) resetApprove(box);
+    }, 4000);
+    return;
+  }
+  box.classList.add('busy');
+  box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+  btn.textContent = 'Enviando…';
+  const res = await fetch(`/api/approvals/${encodeURIComponent(id)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision }),
+  }).catch(() => null);
+  if (!res || !res.ok) {
+    const body = res ? await res.json().catch(() => null) : null;
+    btn.textContent = body?.message ?? 'Não deu, tente de novo';
+    setTimeout(() => resetApprove(box), 2500);
+    return;
+  }
+  btn.textContent = decision === 'allow' ? 'Permitido' : 'Negado';
 }
 
 /** @param {AgentSnapshot[]} agents @param {number} t */

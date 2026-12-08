@@ -6,8 +6,10 @@ import { extname, join, normalize } from 'node:path';
 import { appVersion, loadConfig, PUBLIC_DIR } from './config.ts';
 import { demoState } from './demo.ts';
 import { Store } from './store.ts';
+import { describeClaudeTool } from './summarize.ts';
 import { Updates } from './updates.ts';
 import { channelNames, Notifier } from './notify.ts';
+import { Approvals, type Decision, hookOutput } from './approvals.ts';
 import type { ClaudeHookPayload, CodexNotifyPayload, ConnectInfo, DeckState } from './types.ts';
 import { Watcher } from './watcher.ts';
 
@@ -31,6 +33,10 @@ const clients = new Set<ServerResponse>();
 const version = appVersion();
 const updates = new Updates(cfg, version);
 const notifier = new Notifier(cfg);
+const approvals = new Approvals();
+
+/** Hook events that mean the session moved past a pending prompt (e.g. answered in the terminal). */
+const MOVED_ON = new Set(['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
 
 /** mdns.sh rewrites ~/.agent-deck/mdns.state every 15 s with the IP it is publishing. */
 async function mdnsState(): Promise<{ active: boolean; ip: string | null }> {
@@ -77,7 +83,13 @@ async function connectInfo(): Promise<ConnectInfo> {
 
 function state(): DeckState {
   const s = DEMO ? demoState(Date.now()) : store.snapshot(Date.now());
-  return { ...s, app: { version, update: updates.info() } };
+  const agents = DEMO
+    ? s.agents
+    : s.agents.map((a) => {
+        const p = approvals.forSession(a.id);
+        return { ...a, approval: p ? { id: p.id, tool: p.tool, detail: p.detail, expiresAt: p.expiresAt } : null };
+      });
+  return { ...s, agents, app: { version, update: updates.info() } };
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -151,7 +163,9 @@ const server = createServer((req, res) => {
         const payload: unknown = JSON.parse(body || '{}');
         if (path === '/hook') {
           const label = req.headers['x-agent-label'];
-          store.claudeHook(payload as ClaudeHookPayload, typeof label === 'string' && label.trim() ? label.trim() : null);
+          const p = payload as ClaudeHookPayload;
+          store.claudeHook(p, typeof label === 'string' && label.trim() ? label.trim() : null);
+          if (p.session_id && MOVED_ON.has(p.hook_event_name ?? '')) approvals.cancelSession(p.session_id);
         } else if (path === '/hook/statusline') {
           store.claudeStatusLine(payload);
         } else {
@@ -164,6 +178,36 @@ const server = createServer((req, res) => {
       }
     }
 
+    // PermissionRequest with remote approval: held open until the panel answers (or it times out).
+    if (req.method === 'POST' && path === '/hook/permission') {
+      if (!hookAllowed(req)) return send(res, 403, 'hook rejected: missing or wrong X-Agent-Deck-Key');
+      let p: ClaudeHookPayload;
+      try {
+        p = JSON.parse((await readBody(req)) || '{}') as ClaudeHookPayload;
+      } catch {
+        return send(res, 400, 'bad payload');
+      }
+      const label = req.headers['x-agent-label'];
+      store.claudeHook(p, typeof label === 'string' && label.trim() ? label.trim() : null);
+      if (!cfg.remoteApproval || !p.session_id) {
+        broadcast();
+        return send(res, 204, '');
+      }
+      const tool = p.tool_name ?? 'ferramenta';
+      const detail = describeClaudeTool(tool, p.tool_input);
+      const { approval, decision } = approvals.open(p.session_id, tool, detail, cfg.approvalWaitSec * 1000);
+      // If the hook gives up (Claude Code cancelled it), stop waiting.
+      res.on('close', () => {
+        if (!res.writableEnded) approvals.cancel(approval.id);
+      });
+      broadcast();
+      const d = await decision;
+      broadcast();
+      if (res.destroyed) return;
+      if (!d) return send(res, 204, '');
+      return send(res, 200, hookOutput(d), MIME['.json']);
+    }
+
     if (path === '/healthz') return send(res, 200, 'ok');
 
     if (!authorized(req, url)) return send(res, 401, 'Abra o painel com ?t=<token>');
@@ -172,6 +216,29 @@ const server = createServer((req, res) => {
         'Set-Cookie',
         `agentdeck=${encodeURIComponent(cfg.token)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict`,
       );
+    }
+
+    const approvalMatch = /^\/api\/approvals\/([\w-]+)$/.exec(path);
+    if (approvalMatch && req.method === 'POST') {
+      if (DEMO) return send(res, 409, JSON.stringify({ ok: false, message: 'Indisponível no modo demo' }), MIME['.json']);
+      let body: unknown;
+      try {
+        body = JSON.parse((await readBody(req, 10_000)) || '{}');
+      } catch {
+        return send(res, 400, 'bad payload');
+      }
+      const d = (body as Record<string, unknown>)['decision'];
+      if (d !== 'allow' && d !== 'deny') return send(res, 400, 'decision must be allow or deny');
+      const done = approvals.decide(approvalMatch[1] ?? '', d as Decision);
+      if (!done) {
+        return send(res, 404, JSON.stringify({ ok: false, message: 'Esse pedido já foi respondido ou expirou' }), MIME['.json']);
+      }
+      store.logDecision(
+        done.sessionId,
+        `${d === 'allow' ? 'Permitido' : 'Negado'} pelo painel · ${done.tool}${done.detail ? ` · ${done.detail}` : ''}`,
+      );
+      broadcast();
+      return send(res, 200, JSON.stringify({ ok: true }), MIME['.json']);
     }
 
     if (path === '/api/notify/test' && req.method === 'POST') {
