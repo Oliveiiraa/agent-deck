@@ -469,6 +469,19 @@ if [ "$WITH_HOOKS" = "1" ] && [ "$WITH_STATUSLINE" = "1" ]; then
 fi
 
 # ───────────── 5. Pronto ─────────────
+# The server read agent-deck.env when it started, before the steps above finished writing it
+# (.local name, updater, status line…). Restart it once so it sees the final configuration.
+case "$SERVICE_MODE" in
+  docker) docker restart agent-deck >/dev/null 2>&1 || true ;;
+  launchd) launchctl kickstart -k "gui/$(id -u)/dev.agentdeck.server" >/dev/null 2>&1 || true ;;
+  systemd) systemctl --user restart agent-deck.service >/dev/null 2>&1 || true ;;
+  background)
+    pkill -f "$APP_DIR/src/server.ts" 2>/dev/null || true
+    sleep 0.5
+    AGENTDECK_HOME="$AD_HOME" nohup "$NODE_BIN" "$APP_DIR/src/server.ts" >> "$AD_HOME/server.log" 2>&1 &
+    ;;
+esac
+
 say "Esperando o painel responder"
 for _ in $(seq 1 40); do
   if curl -fsS -m 1 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then READY=1; break; fi

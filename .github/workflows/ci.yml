@@ -9,8 +9,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -35,8 +35,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Instala (modo nativo)
@@ -56,7 +56,13 @@ jobs:
             sleep 1
             [ "$i" = 30 ] && { echo "agentdeck.local não resolveu"; dscacheutil -q host -a name agentdeck.local; exit 1; }
           done
-          curl -fsS "http://127.0.0.1:4790/api/connect?t=$token" | tee /dev/stderr | grep -q '"active":true'
+          # The panel must know about the .local name (regression: it used to start before the
+          # installer wrote the final config). Don't print the response: it contains the token.
+          for i in $(seq 1 20); do
+            curl -fsS "http://127.0.0.1:4790/api/connect?t=$token" | grep -q '"enabled":true,"active":true' && break
+            sleep 1
+            [ "$i" = 20 ] && { echo "O painel não vê o agentdeck.local"; exit 1; }
+          done
       - name: Doctor
         run: ./bin/agent-deck doctor
       - name: Botão "Atualizar" aciona o atualizador do host

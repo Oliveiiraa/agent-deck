@@ -24,8 +24,26 @@ jobs:
     permissions:
       contents: write
       packages: write
+      checks: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: CI aprovado neste commit (Linux e Mac)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The tag push and the main push start together; wait up to 30 min for CI on this commit.
+          for i in $(seq 1 60); do
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name == "check" or .name == "macos")]')"
+            total="$(jq length <<<"$runs")"
+            ok="$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")"
+            bad="$(jq '[.[] | select(.conclusion != null and .conclusion != "success")] | length' <<<"$runs")"
+            if [ "$bad" -gt 0 ]; then echo "::error::O CI falhou neste commit; release cancelada."; exit 1; fi
+            if [ "$total" -ge 2 ] && [ "$ok" -ge 2 ]; then echo "CI ok (check + macos)"; exit 0; fi
+            sleep 30
+          done
+          echo "::error::O CI não terminou em 30 minutos."; exit 1
 
       - name: Versão da tag = package.json
         id: v
@@ -39,7 +57,7 @@ jobs:
           echo "version=$pkg" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
