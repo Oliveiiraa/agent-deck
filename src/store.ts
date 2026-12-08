@@ -11,6 +11,8 @@ import type {
   DeckSnapshot,
   FeedEvent,
   FeedKind,
+  LimitWindow,
+  PlanLimits,
   Provider,
 } from './types.ts';
 
@@ -109,6 +111,7 @@ export class Store {
   private feed: FeedEvent[] = [];
   private warm = false;
   hooksSeen = false;
+  private readonly limits = new Map<Provider, PlanLimits>();
 
   constructor(cfg: DeckConfig) {
     this.cfg = cfg;
@@ -367,6 +370,46 @@ export class Store {
     }
   }
 
+  /** Claude Code status line JSON: `rate_limits.five_hour|seven_day.{used_percentage,resets_at}`. */
+  claudeStatusLine(payload: unknown): void {
+    this.hooksSeen = true;
+    if (!isRecord(payload) || !isRecord(payload['rate_limits'])) return;
+    const rl = payload['rate_limits'];
+    const win = (v: unknown): LimitWindow | null => {
+      if (!isRecord(v) || typeof v['used_percentage'] !== 'number') return null;
+      const reset = num(v['resets_at']);
+      return { usedPct: v['used_percentage'], resetsAt: reset > 0 ? reset * 1000 : null };
+    };
+    const fiveHour = win(rl['five_hour']);
+    const weekly = win(rl['seven_day']);
+    if (!fiveHour && !weekly) return;
+    this.limits.set('claude', { provider: 'claude', fiveHour, weekly, updatedAt: Date.now() });
+  }
+
+  /** Codex token_count events carry `rate_limits.{primary,secondary}` (5 h and weekly windows). */
+  private codexRateLimits(rl: Record<string, unknown>, at: number): void {
+    const win = (v: unknown): { w: LimitWindow; minutes: number } | null => {
+      if (!isRecord(v) || typeof v['used_percent'] !== 'number') return null;
+      let resetsAt: number | null = null;
+      if (num(v['resets_at']) > 0) resetsAt = num(v['resets_at']) * 1000;
+      else if (num(v['resets_in_seconds']) > 0) resetsAt = at + num(v['resets_in_seconds']) * 1000;
+      return { w: { usedPct: v['used_percent'], resetsAt }, minutes: num(v['window_minutes']) };
+    };
+    const windows = [win(rl['primary']), win(rl['secondary'])].filter((x): x is NonNullable<typeof x> => x !== null);
+    if (!windows.length) return;
+    let fiveHour: LimitWindow | null = null;
+    let weekly: LimitWindow | null = null;
+    windows.forEach((x, i) => {
+      // Prefer the declared window length; fall back to primary = 5 h, secondary = weekly.
+      const isWeekly = x.minutes > 0 ? x.minutes >= 24 * 60 : i === 1;
+      if (isWeekly) weekly = x.w;
+      else fiveHour = x.w;
+    });
+    const prev = this.limits.get('codex');
+    if (prev && prev.updatedAt > at) return;
+    this.limits.set('codex', { provider: 'codex', fiveHour, weekly, updatedAt: at });
+  }
+
   // ───────────────────────── Codex rollouts ─────────────────────────
 
   /** `fileKey` identifies the rollout file; the session id comes from its session_meta line. */
@@ -446,6 +489,7 @@ export class Store {
     if (type === 'event_msg') {
       switch (ptype) {
         case 'token_count': {
+          if (isRecord(payload['rate_limits'])) this.codexRateLimits(payload['rate_limits'], at);
           const info = isRecord(payload['info']) ? payload['info'] : null;
           if (!info) return;
           const total = isRecord(info['total_token_usage']) ? info['total_token_usage'] : null;
@@ -684,8 +728,21 @@ export class Store {
       feed: this.feed,
       budgetUsd: this.cfg.dailyBudgetUsd,
       hooksSeen: this.hooksSeen,
+      limits: this.planLimits(now),
       demo: false,
     };
+  }
+
+  /** Windows past their reset time are dropped (the numbers would be stale). */
+  private planLimits(now: number): PlanLimits[] {
+    const fresh = (w: LimitWindow | null): LimitWindow | null => (w && w.resetsAt !== null && w.resetsAt <= now ? null : w);
+    const out: PlanLimits[] = [];
+    for (const l of this.limits.values()) {
+      const fiveHour = fresh(l.fiveHour);
+      const weekly = fresh(l.weekly);
+      if (fiveHour || weekly) out.push({ ...l, fiveHour, weekly });
+    }
+    return out.sort((a, b) => a.provider.localeCompare(b.provider));
   }
 
   private feedEvent(s: Session, label: string, kind: FeedKind, text: string, at: number): FeedEvent {

@@ -279,6 +279,15 @@ cmd_doctor() {
   else
     note "Nenhum hook recebido desde que o servidor subiu"; hint "use o Claude Code por um instante, ou rode /reload-plugins nas sessões abertas"
   fi
+  if [ "$(get_var AGENTDECK_STATUSLINE)" = "1" ]; then
+    if grep -qs 'agentdeck-statusline' "$cdir/settings.json"; then pass "Status line repassando os limites do plano"
+    else note "A status line do Claude Code foi trocada depois da instalação: sem limites do plano"; hint "rode o install.sh de novo"; fi
+    if healthy && curl -fsS -m 3 "http://127.0.0.1:$PORT/api/state?t=$TOKEN" 2>/dev/null | grep -q '"fiveHour"'; then
+      pass "Limites do plano chegando ao painel"
+    else
+      note "Ainda sem limites do plano"; hint "aparecem depois da primeira resposta numa sessão (só em planos Pro/Max)"
+    fi
+  fi
   local xdir="${CODEX_HOME:-$HOME/.codex}"
   [ -d "$xdir/sessions" ] && pass "Codex: pasta de sessões encontrada" || dim "  (Codex não encontrado — tudo bem se você não usa)"
 

@@ -144,7 +144,7 @@ const server = createServer((req, res) => {
     const path = url.pathname;
 
     // Hooks come from Claude Code / Codex running on this machine only.
-    if (req.method === 'POST' && (path === '/hook' || path === '/hook/codex')) {
+    if (req.method === 'POST' && (path === '/hook' || path === '/hook/codex' || path === '/hook/statusline')) {
       if (!hookAllowed(req)) return send(res, 403, 'hook rejected: missing or wrong X-Agent-Deck-Key');
       try {
         const body = await readBody(req);
@@ -152,6 +152,8 @@ const server = createServer((req, res) => {
         if (path === '/hook') {
           const label = req.headers['x-agent-label'];
           store.claudeHook(payload as ClaudeHookPayload, typeof label === 'string' && label.trim() ? label.trim() : null);
+        } else if (path === '/hook/statusline') {
+          store.claudeStatusLine(payload);
         } else {
           store.codexNotify(payload as CodexNotifyPayload);
         }

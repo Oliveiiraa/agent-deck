@@ -80,6 +80,21 @@ export interface UpdateInfo {
   changesUrl: string;
 }
 
+export interface LimitWindow {
+  /** 0–100 (may exceed 100 when over the limit). */
+  usedPct: number;
+  /** Epoch ms when the window resets; null when unknown. */
+  resetsAt: number | null;
+}
+
+/** Subscription rate limits as reported by the tools themselves (Claude status line, Codex rollouts). */
+export interface PlanLimits {
+  provider: Provider;
+  fiveHour: LimitWindow | null;
+  weekly: LimitWindow | null;
+  updatedAt: number;
+}
+
 export interface DeckState {
   now: number;
   /** Version of the running server and update state. */
@@ -89,6 +104,7 @@ export interface DeckState {
   feed: FeedEvent[];
   budgetUsd: number | null;
   hooksSeen: boolean;
+  limits: PlanLimits[];
   demo: boolean;
 }
 

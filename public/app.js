@@ -298,6 +298,50 @@ function renderToday(s) {
   }
 }
 
+/** @param {number} ms */
+function until(ms) {
+  if (ms <= 0) return 'agora';
+  const m = Math.round(ms / 60_000);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h}h ${String(m % 60).padStart(2, '0')}`;
+  return `${Math.round(h / 24)} dias`;
+}
+
+/** @param {DeckState} s */
+function renderLimits(s) {
+  const panel = $('limits-panel');
+  const box = $('limits');
+  const limits = s.limits ?? [];
+  panel.hidden = limits.length === 0;
+  box.replaceChildren();
+  for (const l of limits) {
+    const prov = el('div', 'limit-prov');
+    const name = el('div', 'limit-name', l.provider === 'claude' ? 'Claude' : 'Codex');
+    name.dataset['p'] = l.provider;
+    prov.append(name);
+    for (const [key, w] of /** @type {const} */ ([['5 horas', l.fiveHour], ['Semana', l.weekly]])) {
+      if (!w) continue;
+      const pct = Math.max(0, Math.min(100, w.usedPct));
+      const row = el('div', 'limit-row');
+      const bar = el('div', 'limit-bar');
+      const fill = el('i');
+      fill.style.width = `${pct}%`;
+      bar.dataset['level'] = pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : 'ok';
+      bar.append(fill);
+      const lv = el('span', 'lv', `${Math.round(w.usedPct)}%`);
+      if (w.resetsAt) {
+        const small = el('small', '', `↻ ${until(w.resetsAt - s.now)}`);
+        small.title = 'renova em';
+        lv.append(small);
+      }
+      row.append(el('span', 'lk', key), bar, lv);
+      prov.append(row);
+    }
+    box.append(prov);
+  }
+}
+
 /** @param {DeckState} s */
 function renderFeed(s) {
   const list = $('feed');
@@ -714,6 +758,7 @@ function onState(/** @type {DeckState} */ s) {
   maybeChime(s);
   render();
   renderToday(s);
+  renderLimits(s);
   renderFeed(s);
   renderFoot(s);
   renderUpdate(s);

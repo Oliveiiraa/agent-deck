@@ -11,6 +11,20 @@ PURGE=0
 
 ok() { printf '\033[32m✓\033[0m %s\n' "$*"; }
 
+# Status line first: in Docker mode the restore runs inside the image, before it is removed.
+ENV_FILE="$AD_HOME/agent-deck.env"
+if [ "$(sed -n 's/^AGENTDECK_STATUSLINE=//p' "$ENV_FILE" 2>/dev/null | tail -n 1)" = "1" ]; then
+  CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  ORIG="$(sed -n 's/^AGENTDECK_STATUSLINE_ORIG=//p' "$ENV_FILE" | tail -n 1)"
+  if command -v node >/dev/null 2>&1 && node "$APP_DIR/src/statusline-setup.ts" restore "$CLAUDE_DIR/settings.json" "$ORIG" 2>/dev/null; then
+    ok "Status line restaurada"
+  elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    IMG="$(docker inspect -f '{{.Config.Image}}' agent-deck 2>/dev/null || echo agent-deck:local)"
+    docker run --rm --user "$(id -u):$(id -g)" -v "$CLAUDE_DIR:$CLAUDE_DIR" "$IMG" \
+      node src/statusline-setup.ts restore "$CLAUDE_DIR/settings.json" "$ORIG" >/dev/null 2>&1 && ok "Status line restaurada"
+  fi
+fi
+
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   if docker ps -a --format '{{.Names}}' | grep -qx agent-deck; then
     docker rm -f agent-deck >/dev/null && ok "Container removido"

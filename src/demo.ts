@@ -214,6 +214,10 @@ export function demoState(now: number): DeckSnapshot {
     feed,
     budgetUsd: 40,
     hooksSeen: true,
+    limits: [
+      { provider: 'claude', fiveHour: { usedPct: 62, resetsAt: now + 97 * 60_000 }, weekly: { usedPct: 38, resetsAt: now + 3.2 * 86_400_000 }, updatedAt: now },
+      { provider: 'codex', fiveHour: { usedPct: 18, resetsAt: now + 211 * 60_000 }, weekly: { usedPct: 9, resetsAt: now + 5.6 * 86_400_000 }, updatedAt: now },
+    ],
     demo: true,
   };
 }

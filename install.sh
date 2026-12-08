@@ -6,6 +6,7 @@
 #   ./install.sh --node        # force native service (needs Node 22.18+)
 #   ./install.sh --port 4800   # choose the port
 #   ./install.sh --no-hooks    # don't touch Claude Code
+#   ./install.sh --no-statusline  # don't wrap the status line (no plan-limit bars)
 #   ./install.sh --name deck   # iPad link becomes http://deck.local (default: agentdeck)
 #   ./install.sh --no-mdns     # don't publish the .local name
 #
@@ -22,6 +23,7 @@ AD_HOME="${AGENTDECK_HOME:-$HOME/.agent-deck}"
 MODE="auto"
 PORT_ARG=""
 WITH_HOOKS=1
+WITH_STATUSLINE=1
 WITH_MDNS=1
 NAME_ARG=""
 
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
     --node) MODE="node" ;;
     --port) PORT_ARG="${2:-}"; shift ;;
     --no-hooks) WITH_HOOKS=0 ;;
+    --no-statusline) WITH_STATUSLINE=0 ;;
     --no-mdns) WITH_MDNS=0 ;;
     --name) NAME_ARG="${2:-}"; shift ;;
     -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -138,6 +141,11 @@ mkdir -p "$CLAUDE_DIR/projects" "$CODEX_DIR/sessions"
 
 # ───────────── 3. Servidor ─────────────
 docker_ok() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
+IMAGE="agent-deck:local"
+node_ok() {
+  command -v node >/dev/null 2>&1 &&
+    node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)' 2>/dev/null
+}
 compose() {
   if docker compose version >/dev/null 2>&1; then docker compose "$@"
   elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"
@@ -176,7 +184,6 @@ if [ "$MODE" = "docker" ]; then
   stop_native
   say "Subindo o container (Docker reinicia o Agent Deck sozinho)"
   # Releases publish a ready image; a clone you manage is built locally.
-  IMAGE="agent-deck:local"
   COMPOSE_UP=(up -d --build)
   if [ "$MANAGED" = "1" ] && [ -n "$APP_VERSION" ]; then
     candidate="ghcr.io/$(printf '%s' "$REPO_SLUG" | tr '[:upper:]' '[:lower:]'):$APP_VERSION"
@@ -428,6 +435,34 @@ if [ "$WITH_HOOKS" = "1" ]; then
   else
     warn "Claude Code (claude) não encontrado. Os agentes aparecem, mas sem alertas de permissão."
     warn "Depois de instalar o Claude Code, rode este instalador de novo."
+  fi
+fi
+
+# ───────────── 4b. Limites do plano (status line do Claude Code) ─────────────
+# Claude Code only hands the plan's 5-hour/weekly usage to the status line command, so we wrap it:
+# the wrapper forwards that JSON to the panel and then runs the user's previous status line.
+statusline_setup() {
+  if node_ok; then
+    node "$APP_DIR/src/statusline-setup.ts" "$@"
+  elif [ "$MODE" = "docker" ] && docker_ok; then
+    docker run --rm --user "$(id -u):$(id -g)" -v "$CLAUDE_DIR:$CLAUDE_DIR" "$IMAGE" node src/statusline-setup.ts "$@"
+  else
+    return 1
+  fi
+}
+if [ "$WITH_HOOKS" = "1" ] && [ "$WITH_STATUSLINE" = "1" ]; then
+  if out="$(statusline_setup install "$CLAUDE_DIR/settings.json" "sh \"$APP_DIR/scripts/statusline.sh\"" 2>/dev/null)"; then
+    orig_json="$(printf '%s\n' "$out" | sed -n 's/^ORIG_JSON_B64=//p')"
+    orig_cmd="$(printf '%s\n' "$out" | sed -n 's/^ORIG_CMD_B64=//p')"
+    if printf '%s\n' "$out" | grep -q '^ORIG_JSON_B64='; then
+      set_var AGENTDECK_STATUSLINE_ORIG "$orig_json"
+      set_var AGENTDECK_STATUSLINE_CMD "$orig_cmd"
+    fi
+    set_var AGENTDECK_STATUSLINE 1
+    if [ -n "$(get_var AGENTDECK_STATUSLINE_CMD)" ]; then ok "Limites do plano ativados (sua status line continua igual)"
+    else ok "Limites do plano ativados"; fi
+  else
+    warn "Não deu para ligar os limites do plano (precisa do Node 22.18+ ou do modo Docker)."
   fi
 fi
 

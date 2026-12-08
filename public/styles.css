@@ -254,7 +254,8 @@ body {
 .spark rect.zero { fill: var(--line-2); opacity: 1; }
 
 /* ───────── rail ───────── */
-.rail { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.rail { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
 .rail > .panel:not(.panel-feed) { flex: none; }
 .panel {
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
@@ -262,6 +263,21 @@ body {
   border-radius: var(--radius);
   padding: 16px 18px;
 }
+.panel[hidden] { display: none; }
+.limits { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.limit-prov { display: flex; flex-direction: column; gap: 6px; }
+.limit-prov + .limit-prov { padding-top: 10px; border-top: 1px solid var(--line); }
+.limit-name { font-size: 12px; font-weight: 600; }
+.limit-name[data-p="claude"] { color: var(--claude); }
+.limit-name[data-p="codex"] { color: var(--codex); }
+.limit-row { display: grid; grid-template-columns: 48px 1fr 108px; align-items: center; gap: 10px; font-size: 12px; }
+.limit-row .lk { color: var(--text-3); font-size: 11px; }
+.limit-row .lv { text-align: right; font-family: var(--mono); color: var(--text); }
+.limit-bar { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.limit-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--wait); transition: width 0.8s; }
+.limit-bar[data-level="warn"] i { background: var(--need); }
+.limit-bar[data-level="hot"] i { background: var(--hot); }
+.limit-row .lv small { color: var(--text-3); font-size: 10.5px; margin-left: 6px; }
 .today-cost { margin-top: 8px; font-size: 36px; font-weight: 200; letter-spacing: -0.03em; line-height: 1; }
 .today-sub { margin-top: 6px; font-size: 12px; color: var(--text-3); }
 .budget { margin-top: 14px; }
@@ -285,7 +301,7 @@ body {
 .models .mb i { display: block; height: 100%; background: var(--text-3); }
 .models .empty-row { color: var(--text-3); font-size: 12.5px; }
 
-.panel-feed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panel-feed { flex: 1 0 180px; min-height: 180px; display: flex; flex-direction: column; }
 .feed { list-style: none; margin: 10px 0 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: none; }
 .feed::-webkit-scrollbar { display: none; }
 .feed li {
