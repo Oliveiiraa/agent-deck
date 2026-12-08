@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# agent-deck — gerencia o Agent Deck depois de instalado.
+# Tudo o que ele precisa saber fica em ~/.agent-deck/agent-deck.env (gravado pelo install.sh).
+set -uo pipefail
+
+AD_HOME="${AGENTDECK_HOME:-$HOME/.agent-deck}"
+ENV_FILE="$AD_HOME/agent-deck.env"
+OS="$(uname -s)"
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+dim() { printf '\033[2m%s\033[0m\n' "$*"; }
+ok() { printf '\033[32m✓\033[0m %s\n' "$*"; }
+bad() { printf '\033[31m✗\033[0m %s\n' "$*"; }
+die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+
+[ -f "$ENV_FILE" ] || die "Agent Deck não está instalado (não achei $ENV_FILE). Rode o install.sh."
+
+get_var() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+PORT="$(get_var AGENTDECK_PORT)"; PORT="${PORT:-4777}"
+TOKEN="$(get_var AGENTDECK_TOKEN)"
+MODE="$(get_var AGENTDECK_MODE)"; MODE="${MODE:-desconhecido}"
+APP_DIR="$(get_var AGENTDECK_APP_DIR)"
+if [ -z "$APP_DIR" ]; then
+  # Fallback for installs made before AGENTDECK_APP_DIR existed: the repo this script lives in.
+  SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")"
+  APP_DIR="$(cd "$(dirname "$SELF")/.." && pwd)"
+fi
+
+LAUNCHD_LABEL="dev.agentdeck.server"
+LAUNCHD_PLIST="$HOME/Library/LaunchAgents/$LAUNCHD_LABEL.plist"
+
+lan_ip() {
+  if [ "$OS" = "Darwin" ]; then
+    ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true
+  else
+    hostname -I 2>/dev/null | awk '{print $1}'
+  fi
+}
+local_url() { echo "http://localhost:$PORT/?t=$TOKEN"; }
+ipad_url() {
+  local ip; ip="$(lan_ip)"
+  echo "http://${ip:-<ip-deste-computador>}:$PORT/?t=$TOKEN"
+}
+healthy() { curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; }
+
+cmd_url() {
+  bold "Agent Deck"
+  echo "  Neste computador:  $(local_url)"
+  echo "  No iPad:           $(ipad_url)"
+  if command -v qrencode >/dev/null 2>&1 && [ -n "$(lan_ip)" ]; then
+    echo; qrencode -t ANSIUTF8 "$(ipad_url)"
+  fi
+  echo
+  dim "  No iPad: abra no Safari → Compartilhar → Adicionar à Tela de Início."
+  if ! healthy; then echo; bad "O servidor não está respondendo. Rode: agent-deck status"; fi
+}
+
+cmd_status() {
+  bold "Agent Deck"
+  echo "  Modo:      $MODE"
+  echo "  Porta:     $PORT"
+  echo "  Código:    $APP_DIR"
+  echo "  Config:    $AD_HOME"
+  if healthy; then
+    local n
+    n="$(curl -fsS -m 2 "http://127.0.0.1:$PORT/api/state?t=$TOKEN" 2>/dev/null \
+      | grep -o '"provider":"[a-z]*"' | wc -l | tr -d ' ')"
+    ok "Rodando · ${n:-0} agente(s) no painel"
+  else
+    bad "Parado ou sem resposta na porta $PORT"
+    echo "  Veja os logs: agent-deck logs"
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    if claude plugin list 2>/dev/null | grep -q 'agent-deck@agent-deck'; then
+      ok "Plugin do Claude Code instalado"
+    elif grep -qs '# agentdeck' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; then
+      ok "Hooks do Claude Code no settings.json"
+    else
+      bad "Plugin do Claude Code não encontrado (sem alertas de permissão). Rode: agent-deck update"
+    fi
+  fi
+}
+
+cmd_logs() {
+  case "$MODE" in
+    docker) exec docker logs -f --tail 200 agent-deck ;;
+    systemd) exec journalctl --user -u agent-deck -f -n 200 ;;
+    *) exec tail -n 200 -f "$AD_HOME/server.log" ;;
+  esac
+}
+
+cmd_start() {
+  case "$MODE" in
+    docker) docker start agent-deck >/dev/null ;;
+    launchd) launchctl bootstrap "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null || launchctl kickstart "gui/$(id -u)/$LAUNCHD_LABEL" ;;
+    systemd) systemctl --user start agent-deck ;;
+    *) AGENTDECK_HOME="$AD_HOME" nohup node "$APP_DIR/src/server.ts" >> "$AD_HOME/server.log" 2>&1 & ;;
+  esac
+  sleep 1; healthy && ok "Iniciado" || bad "Ainda não respondeu; veja: agent-deck logs"
+}
+
+cmd_stop() {
+  case "$MODE" in
+    docker) docker stop agent-deck >/dev/null ;;
+    launchd) launchctl bootout "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null ;;
+    systemd) systemctl --user stop agent-deck ;;
+    *) pkill -f "$APP_DIR/src/server.ts" ;;
+  esac
+  ok "Parado (volta a subir sozinho no próximo login/boot; para remover de vez: agent-deck uninstall)"
+}
+
+cmd_restart() {
+  case "$MODE" in
+    docker) docker restart agent-deck >/dev/null ;;
+    launchd) launchctl kickstart -k "gui/$(id -u)/$LAUNCHD_LABEL" ;;
+    systemd) systemctl --user restart agent-deck ;;
+    *) pkill -f "$APP_DIR/src/server.ts"; sleep 0.5
+       AGENTDECK_HOME="$AD_HOME" nohup node "$APP_DIR/src/server.ts" >> "$AD_HOME/server.log" 2>&1 & ;;
+  esac
+  for _ in 1 2 3 4 5 6 7 8 9 10; do healthy && { ok "Reiniciado"; return; }; sleep 1; done
+  bad "Não respondeu depois de reiniciar; veja: agent-deck logs"
+}
+
+cmd_update() {
+  [ -d "$APP_DIR/.git" ] || die "$APP_DIR não é um clone git; atualize manualmente."
+  git -C "$APP_DIR" pull --ff-only || die "Não deu para atualizar (alterações locais em $APP_DIR?)."
+  local flag=""
+  [ "$MODE" = "docker" ] && flag="--docker"
+  case "$MODE" in launchd|systemd|background) flag="--node" ;; esac
+  exec "$APP_DIR/install.sh" $flag
+}
+
+cmd_open() {
+  if [ "$OS" = "Darwin" ]; then open "$(local_url)"
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$(local_url)" >/dev/null 2>&1
+  else echo "$(local_url)"; fi
+}
+
+cmd_config() {
+  local editor="${EDITOR:-}"
+  [ -n "$editor" ] || { [ "$OS" = "Darwin" ] && editor="open -t" || editor="vi"; }
+  $editor "$AD_HOME/config.json"
+  echo "Depois de salvar, aplique com: agent-deck restart"
+}
+
+cmd_help() {
+  cat <<EOF
+$(bold "agent-deck") — gerencia o Agent Deck instalado nesta máquina
+
+  agent-deck              Mostra os links (neste computador e no iPad)
+  agent-deck status       Se está rodando, modo, porta e plugin
+  agent-deck open         Abre o painel no navegador
+  agent-deck logs         Acompanha os logs
+  agent-deck restart      Reinicia o servidor
+  agent-deck stop|start   Para ou inicia
+  agent-deck config       Edita nomes, orçamento e preços (~/.agent-deck/config.json)
+  agent-deck update       Baixa a versão nova e reinstala
+  agent-deck uninstall    Remove tudo (use --purge para apagar também ~/.agent-deck)
+EOF
+}
+
+case "${1:-url}" in
+  url|link|links) cmd_url ;;
+  status) cmd_status ;;
+  open) cmd_open ;;
+  logs|log) cmd_logs ;;
+  start) cmd_start ;;
+  stop) cmd_stop ;;
+  restart) cmd_restart ;;
+  update|upgrade) cmd_update ;;
+  config) cmd_config ;;
+  uninstall) shift; exec "$APP_DIR/uninstall.sh" "$@" ;;
+  -h|--help|help) cmd_help ;;
+  *) cmd_help; exit 1 ;;
+esac

@@ -273,7 +273,8 @@
         <details><summary>É seguro deixar aberto na rede?</summary><p>O painel exige um token gerado na instalação. Os hooks só são aceitos de <code>localhost</code> ou com uma chave própria, e no Docker todas as pastas são montadas só pra leitura. O Agent Deck nunca lê credenciais.</p></details>
         <details><summary>Funciona com o Codex?</summary><p>Sim. As sessões do Codex aparecem sozinhas. Pro fim de cada turno aparecer na hora, adicione o <code>notify</code> que o instalador indica ao <code>~/.codex/config.toml</code>.</p></details>
         <details><summary>Como dou um nome a um agente?</summary><p>Inicie o agente com <code>AGENTDECK_LABEL=meu-bot claude</code> ou crie uma regra por pasta em <code>~/.agent-deck/config.json</code>, com cor própria.</p></details>
-        <details><summary>Como removo?</summary><p>Rode <code>./uninstall.sh</code>. Ele remove o serviço ou container e o plugin. Com <code>--purge</code>, apaga também a configuração.</p></details>
+        <details><summary>Perdi o link do iPad. E agora?</summary><p>Rode <code>agent-deck</code> no terminal. O instalador coloca esse comando no seu PATH, e ele mostra de novo os links deste computador e do iPad. <code>agent-deck help</code> lista o resto: status, logs, restart, update e uninstall.</p></details>
+        <details><summary>Como removo?</summary><p>Rode <code>agent-deck uninstall</code>. Ele remove o serviço ou container, o plugin e o comando. Com <code>--purge</code>, apaga também a configuração.</p></details>
       </div>
     </div>
   </section>

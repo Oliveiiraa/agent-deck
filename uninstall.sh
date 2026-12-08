@@ -41,6 +41,11 @@ if command -v node >/dev/null 2>&1 && grep -qs '# agentdeck' "${CLAUDE_CONFIG_DI
   AGENTDECK_HOME="$AD_HOME" node "$APP_DIR/scripts/hooks.ts" uninstall >/dev/null && ok "Hooks removidos do settings.json"
 fi
 
+CLI="$(sed -n 's/^AGENTDECK_CLI=//p' "$AD_HOME/agent-deck.env" 2>/dev/null | tail -n 1)"
+if [ -n "$CLI" ] && [ -L "$CLI" ]; then
+  rm -f "$CLI" && ok "Comando agent-deck removido"
+fi
+
 if [ "$PURGE" = "1" ]; then
   rm -rf "$AD_HOME" && ok "$AD_HOME apagado"
 else

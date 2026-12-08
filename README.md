@@ -106,7 +106,8 @@ No modo nativo o painel vira um serviço do sistema: LaunchAgent no macOS, `syst
    - sem Docker, como serviço nativo.
 2. **Instala o plugin `agent-deck` no Claude Code**, usando o próprio `claude plugin`. Ele manda pro painel os eventos de cada sessão: início, ferramentas, pedidos de permissão e fim de turno. Não bloqueia nem altera nada no Claude Code.
 3. **Cria a pasta `~/.agent-deck/`** com um token de acesso e uma chave para os hooks.
-4. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
+4. **Instala o comando `agent-deck`**, que mostra os links e gerencia o painel a qualquer momento.
+5. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
 
 Opções: `--docker`, `--node`, `--port 4800`, `--no-hooks`.
 
@@ -176,21 +177,33 @@ notify = ["/caminho/para/agent-deck/scripts/codex-notify.sh"]
 | `idleAfterMinutes` | `10` | Depois desse tempo aguardando, o card passa pra "ocioso". |
 | `prices` | `[]` | Preço por modelo, em US$ por milhão de tokens. Exemplo: `{ "match": "opus", "input": 5, "output": 25, "cacheWrite": 6.25, "cacheRead": 0.5 }`. |
 
-Depois de mudar alguma coisa, rode `./install.sh` de novo pra reiniciar.
+Depois de mudar alguma coisa, rode `agent-deck restart`.
 
 </details>
 
 > [!NOTE]
 > O custo é uma estimativa pelo preço de API. Nos planos Pro/Max e ChatGPT você não paga por token, então leia o número como "quanto isso custaria na API".
 
-## Comandos úteis
+## Depois de instalado
 
-| | Docker | macOS (nativo) | Linux (nativo) |
-|---|---|---|---|
-| Logs | `docker logs -f agent-deck` | `tail -f ~/.agent-deck/server.log` | `journalctl --user -u agent-deck -f` |
-| Reiniciar | `docker restart agent-deck` | `launchctl kickstart -k gui/$(id -u)/dev.agentdeck.server` | `systemctl --user restart agent-deck` |
-| Atualizar | `git pull && ./install.sh` | idem | idem |
-| Remover | `./uninstall.sh` (`--purge` apaga também `~/.agent-deck`) | idem | idem |
+O instalador coloca o comando `agent-deck` no seu PATH. Se você perder o histórico do terminal, os links continuam a um comando de distância:
+
+```bash
+agent-deck            # mostra de novo os links (deste computador e do iPad)
+```
+
+| Comando | O que faz |
+|---|---|
+| `agent-deck status` | Diz se está rodando, em qual modo e porta, e se o plugin está instalado |
+| `agent-deck open` | Abre o painel no navegador |
+| `agent-deck logs` | Acompanha os logs, no Docker, no launchd ou no systemd |
+| `agent-deck restart` | Reinicia o servidor |
+| `agent-deck stop` / `start` | Para ou inicia o servidor |
+| `agent-deck config` | Edita nomes, orçamento e preços |
+| `agent-deck update` | Baixa a versão nova e reinstala no mesmo modo |
+| `agent-deck uninstall` | Remove tudo; com `--purge`, apaga também `~/.agent-deck` |
+
+Tudo o que o comando precisa saber fica salvo em `~/.agent-deck/agent-deck.env`: porta, token, modo e onde o código está.
 
 ## Como funciona
 

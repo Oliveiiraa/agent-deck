@@ -54,7 +54,7 @@ else
     git clone --depth 1 --quiet "$REPO_URL" "$APP_DIR"
   fi
 fi
-chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" 2>/dev/null || true
+chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
 
 # ───────────── 2. Configuração (~/.agent-deck) ─────────────
 mkdir -p "$AD_HOME"
@@ -148,6 +148,7 @@ if [ "$MODE" = "docker" ]; then
   TZ="$(host_tz)" \
     compose -f "$APP_DIR/compose.yaml" -p agent-deck up -d --build --quiet-pull >/dev/null
   ok "Container agent-deck rodando"
+  SERVICE_MODE="docker"
 else
   NODE_BIN="$(command -v node || true)"
   [ -n "$NODE_BIN" ] || die "Precisa do Docker ou do Node 22.18+. No Mac: brew install node (ou instale o Docker Desktop)."
@@ -182,6 +183,7 @@ PLIST
     launchctl bootout "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null || true
     launchctl bootstrap "gui/$(id -u)" "$LAUNCHD_PLIST"
     ok "Serviço ativo: sobe sozinho quando você faz login"
+    SERVICE_MODE="launchd"
   elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
     say "Registrando o serviço do usuário (systemd)"
     mkdir -p "$(dirname "$SYSTEMD_UNIT")"
@@ -203,11 +205,32 @@ UNIT
     systemctl --user daemon-reload
     systemctl --user enable --now agent-deck.service >/dev/null
     ok "Serviço ativo (para rodar sem sessão aberta: loginctl enable-linger $USER)"
+    SERVICE_MODE="systemd"
   else
     warn "Sem launchd/systemd: iniciando em segundo plano só nesta sessão."
+    pkill -f "$APP_DIR/src/server.ts" 2>/dev/null || true
     AGENTDECK_HOME="$AD_HOME" nohup "$NODE_BIN" "$APP_DIR/src/server.ts" >> "$AD_HOME/server.log" 2>&1 &
+    SERVICE_MODE="background"
   fi
 fi
+set_var AGENTDECK_MODE "$SERVICE_MODE"
+set_var AGENTDECK_APP_DIR "$APP_DIR"
+
+# ───────────── 3b. Comando agent-deck no PATH ─────────────
+# So the links and commands are never lost with the terminal history.
+CLI_LINK=""
+for dir in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/bin"; do
+  case ":$PATH:" in *":$dir:"*) ;; *) continue ;; esac
+  if [ -d "$dir" ] && [ -w "$dir" ]; then CLI_LINK="$dir/agent-deck"; break; fi
+done
+if [ -z "$CLI_LINK" ]; then
+  mkdir -p "$HOME/.local/bin"
+  CLI_LINK="$HOME/.local/bin/agent-deck"
+  CLI_PATH_HINT=1
+fi
+ln -sf "$APP_DIR/bin/agent-deck" "$CLI_LINK"
+set_var AGENTDECK_CLI "$CLI_LINK"
+ok "Comando agent-deck instalado em $CLI_LINK"
 
 # ───────────── 4. Hooks do Claude Code ─────────────
 if [ "$WITH_HOOKS" = "1" ]; then
@@ -261,4 +284,11 @@ if [ "$CODEX_IN_USE" = "1" ] && ! grep -q 'codex-notify.sh' "$CODEX_DIR/config.t
   echo "  Codex: para o fim de cada turno aparecer na hora, adicione ao $CODEX_DIR/config.toml:"
   echo "    notify = [\"$APP_DIR/scripts/codex-notify.sh\"]"
 fi
-echo "  Remover tudo: $APP_DIR/uninstall.sh"
+echo
+bold "Perdeu este link? Rode a qualquer momento:"
+echo "  agent-deck           mostra os links de novo"
+echo "  agent-deck status    se está rodando · agent-deck help para o resto"
+if [ "${CLI_PATH_HINT:-0}" = "1" ]; then
+  warn "Adicione ~/.local/bin ao PATH para usar o comando agent-deck:"
+  warn "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc && source ~/.zshrc"
+fi
