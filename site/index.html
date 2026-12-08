@@ -179,6 +179,14 @@
           <h3><i></i>Contexto, tokens e custo</h3>
           <p>Uma barra de contexto que avisa antes de estourar, o custo por sessão, o gasto do dia por hora e por modelo e um orçamento diário opcional.</p>
         </div>
+        <div class="feat" style="--c: var(--need)">
+          <h3><i></i>Aviso no celular e aprovação pelo iPad</h3>
+          <p>Receba um aviso pelo ntfy, pelo Telegram ou por webhook quando um agente ficar esperando você. Se ativar, permita ou negue o pedido direto no card.</p>
+        </div>
+        <div class="feat" style="--c: var(--wait)">
+          <h3><i></i>Limites do plano</h3>
+          <p>Uso das janelas de 5 horas e semanal do Claude (Pro/Max) e do Codex, com o tempo até renovar, sem configurar nada.</p>
+        </div>
         <div class="feat" style="--c: var(--claude)">
           <h3><i></i>Local, só leitura e open source</h3>
           <p>Lê as sessões que já estão no seu computador. Não lê credenciais nem chama serviços externos, e o acesso é protegido por token. Licença MIT, sem dependências em runtime.</p>
@@ -275,6 +283,8 @@
         <details><summary>Como dou um nome a um agente?</summary><p>Inicie o agente com <code>AGENTDECK_LABEL=meu-bot claude</code> ou crie uma regra por pasta em <code>~/.agent-deck/config.json</code>, com cor própria.</p></details>
         <details><summary>Dá pra ter um link mais bonito?</summary><p>Já vem por padrão: <code>http://agentdeck.local:4777</code>. Com <code>agent-deck rename deck</code> vira <code>deck.local</code>, e com <code>./install.sh --port 80</code> a porta some do link. Usamos <code>.local</code> e não <code>.localhost</code> porque <code>*.localhost</code> sempre aponta pro aparelho que abre o link, então no iPad apontaria pro iPad, e não pro computador.</p></details>
         <details><summary>Perdi o link do iPad. E agora?</summary><p>Em qualquer aparelho que já está com o painel aberto, toque em <b>Conectar aparelho</b>, no rodapé: aparecem o QR code e os links. No computador, também dá pra rodar <code>agent-deck</code> no terminal. O instalador coloca esse comando no seu PATH, e ele mostra de novo os links deste computador e do iPad. <code>agent-deck help</code> lista o resto: status, logs, restart, update e uninstall.</p></details>
+        <details><summary>Como recebo aviso no celular?</summary><p>Rode <code>agent-deck notify ntfy</code>, instale o app ntfy e assine o tópico que o comando mostrar. Também funciona com Telegram (<code>agent-deck notify telegram</code>) e com webhook.</p></details>
+        <details><summary>Dá pra aprovar os pedidos pelo iPad?</summary><p>Sim, mas vem desligado. Rode <code>agent-deck approvals on</code> e os cards ganham os botões Permitir e Negar. Sem resposta no painel, nada é permitido, e o Claude Code pergunta normalmente.</p></details>
         <details><summary>Como atualizo?</summary><p>Quando sai uma versão nova, aparece <b>Atualizar para vX</b> no rodapé do painel. Um toque e a atualização roda no computador, inclusive no modo Docker, e o painel volta sozinho na versão nova. Pelo terminal: <code>agent-deck update</code>.</p></details>
         <details><summary>Como removo?</summary><p>Rode <code>agent-deck uninstall</code>. Ele remove o serviço ou container, o plugin e o comando. Com <code>--purge</code>, apaga também a configuração.</p></details>
       </div>

@@ -13,5 +13,7 @@ O Agent Deck lê as sessões do Claude Code e do Codex na sua máquina e roda um
 - No Docker, as pastas do Claude Code e do Codex são montadas só pra leitura.
 - O servidor web nunca executa comandos. O botão de atualizar só deixa um pedido, e quem atualiza é um serviço da sua máquina.
 - As atualizações vêm **só de versões publicadas (tags `v*`)**, e só o mantenedor pode criar essas tags.
+- Aprovar pedidos de permissão pelo painel vem desligado. Quando ligado, só o token do painel autoriza, e a falta de resposta nunca é tratada como permissão.
+- Os avisos no celular nunca levam o token. Os detalhes do comando podem ser desligados.
 
 Se você achou um jeito de contornar qualquer um desses pontos, é exatamente isso que queremos saber.

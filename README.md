@@ -54,6 +54,23 @@ Lê as sessões que já estão no seu computador. Não lê credenciais, não cha
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 📲 Aviso no celular e aprovação pelo iPad
+Quando um agente fica parado esperando você, chega um aviso no celular pelo ntfy, pelo Telegram ou por webhook. Se você ativar, dá pra **permitir ou negar** o pedido de permissão direto no card.
+
+</td>
+<td width="50%" valign="top">
+
+### ⏳ Limites do plano
+Mostra quanto do limite de 5 horas e do semanal você já usou no Claude (Pro/Max) e no Codex, e quando cada um renova.
+
+</td>
+</tr>
+</table>
+
 <p align="center">
   <img src="docs/images/needs-you.png" alt="Card de um agente esperando permissão" width="49%">
   &nbsp;
@@ -110,7 +127,7 @@ No modo nativo o painel vira um serviço do sistema: LaunchAgent no macOS, `syst
 5. **Instala o comando `agent-deck`**, que mostra os links e gerencia o painel a qualquer momento.
 6. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
 
-Opções: `--docker`, `--node`, `--port 4800`, `--name deck`, `--no-mdns`, `--no-hooks`.
+Opções: `--docker`, `--node`, `--port 4800`, `--name deck`, `--no-mdns`, `--no-statusline`, `--no-hooks`.
 
 Sessões que já estavam abertas precisam de `/reload-plugins` (ou de serem reabertas) pra começar a mandar eventos.
 
@@ -138,6 +155,57 @@ No rodapé do painel, o botão **Conectar aparelho** mostra:
 Assim, qualquer aparelho que já está com o painel aberto serve pra conectar o próximo, sem precisar do terminal.
 
 <p align="center"><img src="docs/images/connect.png" alt="Painel Conectar aparelho" width="80%"></p>
+
+## Avisos no celular
+
+O painel avisa no celular quando um agente fica **parado esperando você**, com pedido de permissão, pergunta ou plano pra aprovar. Por padrão, o aviso só sai depois de 15 segundos, pra não chegar quando você já está olhando pro computador.
+
+**ntfy** (o mais simples: gratuito, sem conta):
+```bash
+agent-deck notify ntfy      # gera um tópico secreto e mostra como assinar
+agent-deck notify test
+```
+Depois, instale o app **ntfy** no celular e assine o tópico que o comando mostrar.
+
+<details>
+<summary><b>Telegram, webhook e ajustes</b></summary>
+
+- **Telegram:**
+  1. No [@BotFather](https://t.me/BotFather), crie um bot e copie o token.
+  2. Mande uma mensagem qualquer pro bot.
+  3. Abra `https://api.telegram.org/bot<TOKEN>/getUpdates` e pegue o `chat.id`.
+  4. Rode `agent-deck notify telegram <TOKEN> <CHAT_ID>`.
+- **Webhook:** `agent-deck notify webhook https://…` recebe um `POST` JSON com `event`, `title`, `text`, `agent` e `at`. Funciona com Slack, Discord, n8n e Zapier.
+- `agent-deck notify delay 30`: espera 30 s antes de avisar.
+- `agent-deck notify done on`: avisa também quando um agente termina o turno.
+- `agent-deck notify details off`: deixa o comando e o arquivo fora da mensagem.
+- `agent-deck notify off` desliga tudo, e `agent-deck notify` mostra a configuração atual.
+
+</details>
+
+> [!NOTE]
+> No ntfy público, qualquer pessoa que souber o nome do tópico consegue ler os avisos. Por isso o comando gera um nome aleatório. Se não quiser que o comando apareça no aviso, use `notify details off`.
+
+## Limites do plano
+
+Na lateral, o painel mostra quanto do limite **de 5 horas** e **da semana** já foi usado, com o tempo até renovar:
+- **Claude:** só em planos Pro/Max, e o número é o mesmo que o Claude Code mostra. Ele só entrega esse dado à *status line*, então o instalador coloca um repassador na frente da sua status line. Ela continua aparecendo igual, e o `uninstall` devolve a original. Pra não mexer nela, use `./install.sh --no-statusline`.
+- **Codex:** vem direto dos registros das sessões. Não precisa configurar nada.
+
+## Aprovar pelo iPad
+
+Desligado por padrão. Quando ativado, o card de um agente que pede permissão ganha os botões **Permitir** e **Negar**. Cada botão precisa de dois toques, pra evitar toque acidental.
+
+```bash
+agent-deck approvals on        # pede confirmação; agent-deck approvals off desliga
+```
+
+- O pedido espera até 60 s por uma resposta no painel (`agent-deck approvals on 120` muda isso). Sem resposta, **nada é permitido**, e o Claude Code pergunta normalmente.
+- Se você responder no terminal, o painel percebe e retira os botões.
+- **Segurança:** quem tiver o token do painel poderá permitir os comandos que seus agentes pedirem pra rodar. Ative só com o painel na sua rede e em aparelhos seus.
+
+> [!IMPORTANT]
+> Dependendo da versão do Claude Code, o pedido pode só aparecer no terminal depois que o painel desiste de esperar. Se isso incomodar quando estiver no computador, reduza a espera (`agent-deck approvals on 20`).
 
 ## Atualizações
 
@@ -241,6 +309,8 @@ agent-deck            # mostra de novo os links (deste computador e do iPad)
 | `agent-deck logs` | Acompanha os logs, no Docker, no launchd ou no systemd |
 | `agent-deck restart` | Reinicia o servidor |
 | `agent-deck stop` / `start` | Para ou inicia o servidor |
+| `agent-deck notify` | Avisos no celular: `ntfy`, `telegram`, `webhook`, `test`, `off` |
+| `agent-deck approvals on\|off` | Liga ou desliga aprovar pedidos de permissão pelo painel |
 | `agent-deck rename deck` | Troca o endereço do iPad pra `http://deck.local` |
 | `agent-deck config` | Edita nomes, orçamento e preços |
 | `agent-deck update` | Baixa a versão nova e reinstala no mesmo modo |

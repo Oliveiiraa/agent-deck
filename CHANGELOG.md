@@ -2,6 +2,13 @@
 
 O painel avisa quando sai uma versão nova e mostra o link pra esta página.
 
+## 1.2.0
+
+- **Avisos no celular:** ntfy, Telegram ou webhook quando um agente fica parado esperando você. Por padrão, avisa depois de 15 s; dá pra ligar também o aviso de turno concluído e esconder os detalhes do comando. Configure com `agent-deck notify` e teste pela janela "Conectar aparelho".
+- **Limites do plano:** uso das janelas de 5 horas e semanal do Claude (Pro/Max, pela status line, que continua igual) e do Codex, com o tempo até renovar.
+- **Aprovar pelo iPad** (desligado por padrão): botões Permitir e Negar no card quando um agente pede permissão, com dois toques. Sem resposta no painel, o Claude Code pergunta normalmente. Ligue com `agent-deck approvals on`.
+- A lateral do painel agora rola quando o conteúdo não cabe na tela.
+
 ## 1.1.0
 
 - **Atualizações só por release:** a instalação segue a última versão publicada, nunca a `main`. No Docker, a atualização baixa a imagem pronta do GHCR (amd64 e arm64), sem compilar nada.
