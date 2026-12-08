@@ -1,0 +1,23 @@
+# Usado pelo install.sh. Para subir na mão: docker compose -p agent-deck up -d --build
+name: agent-deck
+services:
+  agent-deck:
+    build: .
+    image: agent-deck:local
+    container_name: agent-deck
+    restart: unless-stopped
+    # Mesmo usuário do host, para conseguir ler ~/.claude no Linux.
+    user: "${AGENTDECK_UID:-1000}:${AGENTDECK_GID:-1000}"
+    ports:
+      - "${AGENTDECK_BIND:-0.0.0.0}:${AGENTDECK_PORT:-4777}:4777"
+    # Também ficam em ~/.agent-deck/agent-deck.env (montado em /data); o install.sh repassa aqui.
+    environment:
+      TZ: ${TZ:-UTC}
+      AGENTDECK_TOKEN: ${AGENTDECK_TOKEN:-}
+      AGENTDECK_HOOK_KEY: ${AGENTDECK_HOOK_KEY:-}
+      AGENTDECK_DEMO: ${AGENTDECK_DEMO:-0}
+    volumes:
+      # Só leitura: o painel nunca escreve nas pastas do Claude Code ou do Codex.
+      - ${AGENTDECK_CLAUDE_HOST_DIR:-${HOME}/.claude}/projects:/claude/projects:ro
+      - ${AGENTDECK_CODEX_HOST_DIR:-${HOME}/.codex}/sessions:/codex/sessions:ro
+      - ${AGENTDECK_HOME:-${HOME}/.agent-deck}:/data:ro

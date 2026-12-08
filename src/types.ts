@@ -1,0 +1,98 @@
+export type Provider = 'claude' | 'codex';
+
+/**
+ * needs_input – blocked on you (permission prompt, question, plan approval)
+ * working     – thinking or running a tool
+ * waiting     – finished its turn, waiting for your next instruction
+ * idle        – waiting for a long time
+ */
+export type AgentStatus = 'needs_input' | 'working' | 'waiting' | 'idle';
+
+export interface AgentAction {
+  tool: string;
+  detail: string;
+  startedAt: number;
+}
+
+export interface AgentSnapshot {
+  id: string;
+  provider: Provider;
+  label: string;
+  color: string | null;
+  project: string;
+  cwd: string;
+  branch: string | null;
+  model: string | null;
+  status: AgentStatus;
+  statusReason: string | null;
+  statusSince: number;
+  action: AgentAction | null;
+  lastMessage: string | null;
+  lastActivity: number;
+  startedAt: number;
+  contextUsed: number;
+  contextWindow: number;
+  tokens: number;
+  costUsd: number;
+  subagents: number;
+  /** Activity events per minute, oldest → newest, last 30 minutes. */
+  activity: number[];
+  hooked: boolean;
+}
+
+export interface ModelTotals {
+  tokens: number;
+  costUsd: number;
+}
+
+export interface DayTotals {
+  date: string;
+  tokens: number;
+  costUsd: number;
+  /** 24 buckets, local time of the machine running the server. */
+  costByHour: number[];
+  byModel: Record<string, ModelTotals>;
+}
+
+export type FeedKind = 'needs_input' | 'done' | 'started' | 'resumed' | 'ended';
+
+export interface FeedEvent {
+  at: number;
+  agentId: string;
+  label: string;
+  provider: Provider;
+  kind: FeedKind;
+  text: string;
+}
+
+export interface DeckState {
+  now: number;
+  agents: AgentSnapshot[];
+  today: DayTotals;
+  feed: FeedEvent[];
+  budgetUsd: number | null;
+  hooksSeen: boolean;
+  demo: boolean;
+}
+
+/** Payload Claude Code sends to command hooks on stdin. */
+export interface ClaudeHookPayload {
+  session_id?: string;
+  transcript_path?: string;
+  cwd?: string;
+  hook_event_name?: string;
+  message?: string;
+  notification_type?: string;
+  tool_name?: string;
+  tool_input?: unknown;
+  prompt?: string;
+}
+
+/** Payload Codex sends to the `notify` program (first CLI argument). */
+export interface CodexNotifyPayload {
+  type?: string;
+  'thread-id'?: string;
+  'turn-id'?: string;
+  cwd?: string;
+  'last-assistant-message'?: string;
+}

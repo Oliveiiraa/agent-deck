@@ -1,0 +1,11 @@
+{
+  "port": 4777,
+  "token": "",
+  "dailyBudgetUsd": 40,
+  "sessionTtlMinutes": 90,
+  "idleAfterMinutes": 10,
+  "labels": [
+    { "name": "release-bot", "color": "#5eead4", "match": { "cwdIncludes": "release-bot" } }
+  ],
+  "prices": []
+}

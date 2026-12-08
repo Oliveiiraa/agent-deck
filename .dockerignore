@@ -1,0 +1,7 @@
+node_modules
+docs
+plugin
+scripts
+.claude-plugin
+*.md
+config.json

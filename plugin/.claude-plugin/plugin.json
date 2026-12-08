@@ -1,0 +1,17 @@
+{
+  "name": "agent-deck",
+  "version": "1.0.0",
+  "description": "Envia o estado das suas sessões para o painel Agent Deck: quem está trabalhando, quem precisa de você, uso e contexto.",
+  "license": "MIT",
+  "keywords": [
+    "dashboard",
+    "monitoring",
+    "ipad"
+  ],
+  "author": {
+    "name": "Gabriel Oliveira",
+    "url": "https://github.com/Oliveiiraa"
+  },
+  "homepage": "https://oliveiiraa.github.io/agent-deck/",
+  "repository": "https://github.com/Oliveiiraa/agent-deck"
+}

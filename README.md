@@ -1,0 +1,224 @@
+<div align="center">
+
+<img src="public/icon.svg" width="76" height="76" alt="Agent Deck">
+
+# Agent Deck
+
+**O painel ao vivo dos seus agentes de IA, pra deixar num iPad do lado do monitor.**
+
+Veja num relance quem está trabalhando, quem precisa de você, quanto contexto sobrou e quanto o dia está custando,<br>
+no Claude Code e no Codex.
+
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-3ee0a1?style=flat-square)](LICENSE)
+[![Node 22.18+](https://img.shields.io/badge/node-22.18%2B-7fa8ff?style=flat-square)](https://nodejs.org)
+[![Docker](https://img.shields.io/badge/docker-pronto-7fa8ff?style=flat-square)](#instalação)
+[![Plugin do Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-e4936c?style=flat-square)](plugin)
+[![Sem dependências](https://img.shields.io/badge/depend%C3%AAncias-zero-ffb547?style=flat-square)](package.json)
+
+[**Site do projeto**](https://oliveiiraa.github.io/agent-deck/) · [Instalação](#instalação) · [No iPad](#no-ipad) · [Como funciona](#como-funciona)
+
+<br>
+
+<img src="docs/images/hero.png" alt="Agent Deck rodando num iPad" width="100%">
+
+</div>
+
+---
+
+## Por que existe
+
+Rodar três, quatro ou cinco agentes ao mesmo tempo é ótimo, até um deles ficar parado 20 minutos esperando você aprovar um `git push` numa aba que você nem estava olhando.
+
+O Agent Deck junta tudo numa tela só. Você deixa o painel no iPad e só olha quando algo fica **âmbar**.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🟠 Sabe na hora quando precisam de você
+Quando um agente pede permissão, faz uma pergunta ou espera aprovar um plano, o card dele sobe pro topo e ganha borda âmbar, e aparece uma faixa de alerta. Se o som estiver ligado, toca um aviso.
+
+### 🟢 O que cada um está fazendo agora
+Ferramenta e comando ao vivo (`Bash · pnpm test`, `Edit · invoice.ts`), com cronômetro, a última mensagem e os subagentes ativos.
+
+</td>
+<td width="50%" valign="top">
+
+### 📊 Contexto, tokens e custo
+Uma barra de contexto que avisa antes de estourar, os tokens e o custo de cada sessão, o gasto do dia por hora e por modelo, e um orçamento diário opcional.
+
+### 🔒 Local e só leitura
+Lê as sessões que já estão no seu computador. Não lê credenciais, não chama nenhum serviço externo e protege o acesso com token.
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/needs-you.png" alt="Card de um agente esperando permissão" width="49%">
+  &nbsp;
+  <img src="docs/images/portrait.png" alt="Agent Deck na vertical" width="34%">
+</p>
+
+## Instalação
+
+### 🪄 Peça pro seu agente
+
+Cole no Claude Code (ou no Codex):
+
+```text
+Instale o Agent Deck na minha máquina (não neste projeto) e deixe rodando e configurado:
+- Repositório: https://github.com/Oliveiiraa/agent-deck
+- Rode: curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+- Se eu tiver Docker rodando, ele usa Docker; se não, instala como serviço nativo (precisa do Node 22.18+).
+- No fim, me mostre o endereço "No iPad" que o instalador imprimir.
+```
+
+### ⚡ Um comando
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+```
+
+### 🐳 Com Docker
+
+```bash
+git clone https://github.com/Oliveiiraa/agent-deck.git
+cd agent-deck
+./install.sh --docker
+```
+
+### 🖥️ Nativo, sem Docker
+
+```bash
+git clone https://github.com/Oliveiiraa/agent-deck.git
+cd agent-deck
+./install.sh --node
+```
+
+No modo nativo o painel vira um serviço do sistema: LaunchAgent no macOS, `systemd --user` no Linux. Ele sobe no login e reinicia sozinho se cair.
+
+<details>
+<summary><b>O que o instalador faz, passo a passo</b></summary>
+
+1. **Sobe o servidor**, que fica sempre ligado:
+   - no Docker, com `restart: unless-stopped` e as pastas do Claude Code e do Codex montadas só pra leitura;
+   - sem Docker, como serviço nativo.
+2. **Instala o plugin `agent-deck` no Claude Code**, usando o próprio `claude plugin`. Ele manda pro painel os eventos de cada sessão: início, ferramentas, pedidos de permissão e fim de turno. Não bloqueia nem altera nada no Claude Code.
+3. **Cria a pasta `~/.agent-deck/`** com um token de acesso e uma chave para os hooks.
+4. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
+
+Opções: `--docker`, `--node`, `--port 4800`, `--no-hooks`.
+
+Sessões que já estavam abertas precisam de `/reload-plugins` (ou de serem reabertas) pra começar a mandar eventos.
+
+</details>
+
+**Requisitos:** macOS ou Linux, Claude Code e/ou Codex, e Docker **ou** Node 22.18+.
+
+## No iPad
+
+1. Abra o link **"No iPad"** que o instalador mostrou, no Safari.
+2. Toque em **Compartilhar → Adicionar à Tela de Início**. Abrindo pelo ícone, o painel ocupa a tela inteira, como um app.
+3. No painel, toque em **Manter tela ligada**. Se quiser travar o iPad no painel, use o Acesso Guiado (Ajustes → Acessibilidade).
+
+> [!TIP]
+> O iPad e o computador precisam estar na mesma rede. Pra acompanhar de fora de casa, instale o [Tailscale](https://tailscale.com) nos dois e use o IP do Tailscale.
+
+## Dando nome aos agentes
+
+Por padrão, cada card usa o nome da pasta do projeto. Pra dar um nome seu a um agente:
+
+```bash
+AGENTDECK_LABEL=release-bot claude
+```
+
+Também dá pra definir por pasta, com cor própria, em `~/.agent-deck/config.json`:
+
+```json
+{
+  "dailyBudgetUsd": 40,
+  "labels": [
+    { "name": "release-bot", "color": "#5eead4", "match": { "cwdIncludes": "release-bot" } }
+  ]
+}
+```
+
+## Codex
+
+As sessões do Codex aparecem sozinhas. Pro fim de cada turno aparecer na hora, adicione esta linha ao `~/.codex/config.toml` (o instalador mostra o caminho exato):
+
+```toml
+notify = ["/caminho/para/agent-deck/scripts/codex-notify.sh"]
+```
+
+## Configuração
+
+<details>
+<summary><b><code>~/.agent-deck/agent-deck.env</code></b>: porta, token e chave</summary>
+
+| Variável | O que faz |
+|---|---|
+| `AGENTDECK_PORT` | Porta do painel. Padrão: `4777`. |
+| `AGENTDECK_TOKEN` | Token de acesso. O iPad abre uma vez com `?t=TOKEN` e depois guarda num cookie. |
+| `AGENTDECK_HOOK_KEY` | Chave que os hooks enviam. É obrigatória no modo Docker. |
+
+</details>
+
+<details>
+<summary><b><code>~/.agent-deck/config.json</code></b>: nomes, orçamento e preços</summary>
+
+| Campo | Padrão | O que faz |
+|---|---|---|
+| `dailyBudgetUsd` | — | Mostra uma barra com o orçamento do dia. |
+| `labels` | `[]` | Nome e cor por pasta. |
+| `sessionTtlMinutes` | `90` | Esconde sessões sem atividade há mais tempo que isso. |
+| `idleAfterMinutes` | `10` | Depois desse tempo aguardando, o card passa pra "ocioso". |
+| `prices` | `[]` | Preço por modelo, em US$ por milhão de tokens. Exemplo: `{ "match": "opus", "input": 5, "output": 25, "cacheWrite": 6.25, "cacheRead": 0.5 }`. |
+
+Depois de mudar alguma coisa, rode `./install.sh` de novo pra reiniciar.
+
+</details>
+
+> [!NOTE]
+> O custo é uma estimativa pelo preço de API. Nos planos Pro/Max e ChatGPT você não paga por token, então leia o número como "quanto isso custaria na API".
+
+## Comandos úteis
+
+| | Docker | macOS (nativo) | Linux (nativo) |
+|---|---|---|---|
+| Logs | `docker logs -f agent-deck` | `tail -f ~/.agent-deck/server.log` | `journalctl --user -u agent-deck -f` |
+| Reiniciar | `docker restart agent-deck` | `launchctl kickstart -k gui/$(id -u)/dev.agentdeck.server` | `systemctl --user restart agent-deck` |
+| Atualizar | `git pull && ./install.sh` | idem | idem |
+| Remover | `./uninstall.sh` (`--purge` apaga também `~/.agent-deck`) | idem | idem |
+
+## Como funciona
+
+```
+~/.claude/projects/**/*.jsonl  ─┐
+~/.codex/sessions/**/*.jsonl  ──┼──▶  servidor Node (zero dependências)  ──SSE──▶  iPad / navegador
+plugin agent-deck (hooks)  ─────┘      status · contexto · custo · eventos
+```
+
+- **Status:** vem dos hooks do Claude Code (`PermissionRequest`, `Notification`, `PreToolUse`, `Stop` e outros) e das transcrições de cada sessão. Sem o plugin, o painel ainda mostra atividade, uso e contexto, mas não vê os pedidos de permissão.
+- **Contexto e custo:** são calculados a partir do `usage` gravado em cada mensagem, sem contar a mesma mensagem duas vezes.
+- **Segurança:**
+  - o painel exige token;
+  - os hooks só são aceitos de `localhost` ou com a chave;
+  - no Docker, todas as pastas montadas são só leitura.
+
+## Desenvolvimento
+
+```bash
+npm install          # só ferramentas de tipo; o servidor não tem dependências em runtime
+npm run demo         # dados simulados em http://localhost:4777
+npm start            # lê as suas sessões de verdade
+npm run typecheck
+claude plugin validate .
+```
+
+O Node 22.18+ roda o TypeScript direto, sem etapa de build. PRs e issues são bem-vindos.
+
+## Licença
+
+[MIT](LICENSE) © Gabriel Oliveira

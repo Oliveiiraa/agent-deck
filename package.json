@@ -1,0 +1,39 @@
+{
+  "name": "agentdeck",
+  "version": "1.0.0",
+  "description": "Painel ao vivo dos seus agentes (Claude Code e Codex) para deixar no iPad",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "demo": "node src/server.ts --demo",
+    "hooks:install": "node scripts/hooks.ts install",
+    "hooks:uninstall": "node scripts/hooks.ts uninstall",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  },
+  "author": "Gabriel Oliveira (https://github.com/Oliveiiraa)",
+  "homepage": "https://oliveiiraa.github.io/agent-deck/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Oliveiiraa/agent-deck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Oliveiiraa/agent-deck/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "dashboard",
+    "ipad",
+    "monitoring"
+  ]
+}

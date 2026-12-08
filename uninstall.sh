@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Remove Agent Deck: service/container and Claude Code hooks.
+#   ./uninstall.sh           # keeps ~/.agent-deck (token, config)
+#   ./uninstall.sh --purge   # also deletes ~/.agent-deck
+set -uo pipefail
+
+AD_HOME="${AGENTDECK_HOME:-$HOME/.agent-deck}"
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PURGE=0
+[ "${1:-}" = "--purge" ] && PURGE=1
+
+ok() { printf '\033[32m✓\033[0m %s\n' "$*"; }
+
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if docker ps -a --format '{{.Names}}' | grep -qx agent-deck; then
+    docker rm -f agent-deck >/dev/null && ok "Container removido"
+  fi
+  docker image rm agent-deck:local >/dev/null 2>&1 && ok "Imagem removida"
+fi
+
+PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.server.plist"
+if [ -f "$PLIST" ]; then
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null
+  rm -f "$PLIST" && ok "Serviço do macOS removido"
+fi
+UNIT="$HOME/.config/systemd/user/agent-deck.service"
+if [ -f "$UNIT" ]; then
+  systemctl --user disable --now agent-deck.service >/dev/null 2>&1
+  rm -f "$UNIT" && systemctl --user daemon-reload >/dev/null 2>&1
+  ok "Serviço do systemd removido"
+fi
+
+# Fallback mode (no launchd/systemd) runs a plain background process.
+pkill -f "$APP_DIR/src/server.ts" 2>/dev/null && ok "Processo em segundo plano encerrado"
+
+if command -v claude >/dev/null 2>&1; then
+  claude plugin uninstall agent-deck@agent-deck >/dev/null 2>&1 && ok "Plugin removido do Claude Code"
+  claude plugin marketplace remove agent-deck >/dev/null 2>&1
+fi
+if command -v node >/dev/null 2>&1 && grep -qs '# agentdeck' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; then
+  AGENTDECK_HOME="$AD_HOME" node "$APP_DIR/scripts/hooks.ts" uninstall >/dev/null && ok "Hooks removidos do settings.json"
+fi
+
+if [ "$PURGE" = "1" ]; then
+  rm -rf "$AD_HOME" && ok "$AD_HOME apagado"
+else
+  echo "Configuração mantida em $AD_HOME (use --purge para apagar)."
+fi

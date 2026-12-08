@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Deck · o painel ao vivo dos seus agentes de IA</title>
+  <meta name="description" content="Painel open source para acompanhar seus agentes do Claude Code e do Codex num iPad: quem está trabalhando, quem precisa de você, contexto e custo.">
+  <meta property="og:title" content="Agent Deck">
+  <meta property="og:description" content="O painel ao vivo dos seus agentes do Claude Code e do Codex, pra deixar num iPad do lado do monitor.">
+  <meta property="og:image" content="https://oliveiiraa.github.io/agent-deck/images/hero.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#050607">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #050607; --panel: #0a0c0f; --panel-2: #0e1115; --line: #171b21; --line-2: #222831;
+      --text: #eef0f3; --text-2: #9ba2ac; --text-3: #5b626c;
+      --work: #3ee0a1; --need: #ffb547; --wait: #7fa8ff; --claude: #e4936c;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+      -webkit-font-smoothing: antialiased; line-height: 1.55;
+    }
+    a { color: inherit; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    .label { font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+
+    /* nav */
+    nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: rgba(5,6,7,.72); border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; font-size: 13px; }
+    .brand img { width: 26px; height: 26px; }
+    nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; color: var(--text-2); }
+    nav .links a { text-decoration: none; }
+    nav .links a:hover { color: var(--text); }
+    .gh { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 999px; text-decoration: none; font-size: 14px; }
+    .gh:hover { border-color: var(--text-3); }
+
+    /* hero */
+    .hero {
+      position: relative; padding: 96px 0 40px; text-align: center; overflow: hidden;
+      background:
+        radial-gradient(800px 420px at 78% -5%, rgba(127,168,255,.16), transparent 60%),
+        radial-gradient(700px 420px at 12% 20%, rgba(62,224,161,.10), transparent 60%);
+    }
+    .pill { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,181,71,.35); background: rgba(255,181,71,.08); color: #ffd99c; font-size: 13px; }
+    .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--need); animation: ring 1.6s ease-out infinite; }
+    h1 { margin: 22px auto 0; max-width: 860px; font-size: clamp(40px, 6vw, 68px); line-height: 1.04; letter-spacing: -.035em; font-weight: 700; }
+    h1 .dim { color: var(--text-3); }
+    .lede { margin: 22px auto 0; max-width: 640px; font-size: 19px; color: var(--text-2); }
+    .cta { display: flex; justify-content: center; gap: 12px; margin-top: 34px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid var(--line-2); }
+    .btn.primary { background: var(--text); color: #050607; border-color: var(--text); }
+    .btn.primary:hover { background: #fff; }
+    .btn:not(.primary):hover { border-color: var(--text-3); }
+    .oneliner { margin: 28px auto 0; max-width: 760px; }
+    .hero-img { margin: 56px auto 0; max-width: 1180px; padding: 0 12px; }
+    .hero-img img { width: 100%; display: block; }
+
+    /* code */
+    .code { position: relative; display: flex; align-items: center; gap: 12px; text-align: left; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; padding: 14px 16px; font-family: var(--mono); font-size: 13.5px; color: var(--text); }
+    .code pre { margin: 0; flex: 1; overflow-x: auto; white-space: pre; scrollbar-width: none; }
+    .code .p { color: var(--text-3); user-select: none; }
+    .copy { flex: none; font: inherit; font-family: var(--sans); font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+    .copy:hover { color: var(--text); border-color: var(--text-3); }
+    .copy.done { color: var(--work); border-color: rgba(62,224,161,.4); }
+    .code.block { align-items: flex-start; }
+    .code.block pre { white-space: pre-wrap; line-height: 1.6; }
+
+    /* sections */
+    section { padding: 96px 0; border-top: 1px solid var(--line); }
+    h2 { margin: 12px 0 0; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.03em; line-height: 1.1; }
+    .sub { margin: 14px 0 0; max-width: 620px; color: var(--text-2); font-size: 17px; }
+
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 44px; }
+    .feat { padding: 26px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); position: relative; overflow: hidden; }
+    .feat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+    .feat h3 { margin: 0; font-size: 19px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+    .feat h3 i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+    .feat p { margin: 10px 0 0; color: var(--text-2); font-size: 15px; }
+    .feat code { font-family: var(--mono); font-size: 13px; color: var(--text); background: rgba(255,255,255,.05); padding: 1px 6px; border-radius: 5px; }
+
+    .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; margin-top: 44px; }
+    .split img { width: 100%; border-radius: 16px; border: 1px solid var(--line); display: block; }
+
+    /* tabs */
+    .tabs { margin-top: 40px; }
+    .tablist { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab { font: inherit; font-size: 14px; color: var(--text-2); background: transparent; border: 1px solid var(--line-2); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+    .tab[aria-selected="true"] { color: #050607; background: var(--text); border-color: var(--text); font-weight: 600; }
+    .panel { display: none; margin-top: 18px; }
+    .panel.on { display: block; }
+    .panel p { color: var(--text-2); margin: 14px 0 0; font-size: 15px; }
+    .panel .code + .code { margin-top: 10px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; counter-reset: s; }
+    .step { padding: 24px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); }
+    .step::before { counter-increment: s; content: counter(s, decimal-leading-zero); font-family: var(--mono); color: var(--text-3); font-size: 13px; }
+    .step h3 { margin: 10px 0 0; font-size: 17px; }
+    .step p { margin: 8px 0 0; color: var(--text-2); font-size: 14.5px; }
+
+    .diagram { margin-top: 40px; padding: 26px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); font-family: var(--mono); font-size: 13.5px; color: var(--text-2); overflow-x: auto; white-space: pre; line-height: 1.7; }
+    .diagram b { color: var(--text); font-weight: 500; }
+    .diagram .g { color: var(--work); } .diagram .a { color: var(--need); } .diagram .b { color: var(--wait); }
+
+    details { border-top: 1px solid var(--line); padding: 18px 0; }
+    details:last-child { border-bottom: 1px solid var(--line); }
+    summary { cursor: pointer; font-weight: 600; font-size: 16px; list-style: none; display: flex; justify-content: space-between; }
+    summary::after { content: "+"; color: var(--text-3); font-weight: 400; }
+    details[open] summary::after { content: "–"; }
+    details p { margin: 10px 0 0; color: var(--text-2); font-size: 15px; max-width: 760px; }
+    .faq { margin-top: 34px; }
+
+    footer { border-top: 1px solid var(--line); padding: 40px 0 60px; color: var(--text-3); font-size: 14px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+    @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(255,181,71,.6); } 100% { box-shadow: 0 0 0 9px rgba(255,181,71,0); } }
+    @media (max-width: 820px) {
+      nav .links { display: none; }
+      .grid, .steps, .split { grid-template-columns: 1fr; }
+      .hero { padding-top: 64px; }
+      section { padding: 64px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#"><img src="icon.svg" alt="">Agent Deck</a>
+      <div class="links">
+        <a href="#recursos">Recursos</a>
+        <a href="#instalar">Instalar</a>
+        <a href="#ipad">No iPad</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <a class="gh" href="https://github.com/Oliveiiraa/agent-deck">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="wrap">
+      <span class="pill"><i></i>release-bot precisa de você · git push origin main</span>
+      <h1>Seus agentes de IA,<br><span class="dim">num só painel.</span></h1>
+      <p class="lede">Deixe o Agent Deck num iPad ao lado do monitor e veja num relance quem está trabalhando, quem precisa de você, quanto contexto sobrou e quanto o dia está custando. Funciona com Claude Code e Codex.</p>
+      <div class="cta">
+        <a class="btn primary" href="#instalar">Instalar grátis</a>
+        <a class="btn" href="https://github.com/Oliveiiraa/agent-deck">Ver o código</a>
+      </div>
+      <div class="oneliner">
+        <div class="code"><span class="p">$</span><pre id="cmd-hero">curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash</pre><button class="copy" data-copy="cmd-hero">Copiar</button></div>
+      </div>
+    </div>
+    <div class="hero-img"><img src="images/ipad.png" alt="Agent Deck rodando num iPad"></div>
+  </header>
+
+  <section id="recursos">
+    <div class="wrap">
+      <span class="label">Recursos</span>
+      <h2>Feito pra você olhar só quando importa.</h2>
+      <p class="sub">Um card por agente, ordenado por urgência. Se nada estiver âmbar, pode voltar ao que estava fazendo.</p>
+      <div class="grid">
+        <div class="feat" style="--c: var(--need)">
+          <h3><i></i>Alerta quando precisam de você</h3>
+          <p>Quando o agente pede permissão, faz uma pergunta ou espera aprovar um plano, o card vai pro topo com borda âmbar e aparece uma faixa de alerta. O som é opcional.</p>
+        </div>
+        <div class="feat" style="--c: var(--work)">
+          <h3><i></i>O que cada um está fazendo agora</h3>
+          <p>A ferramenta e o comando ao vivo, como <code>Bash · pnpm test</code> ou <code>Edit · invoice.ts</code>, com cronômetro, a última mensagem e os subagentes ativos.</p>
+        </div>
+        <div class="feat" style="--c: var(--wait)">
+          <h3><i></i>Contexto, tokens e custo</h3>
+          <p>Uma barra de contexto que avisa antes de estourar, o custo por sessão, o gasto do dia por hora e por modelo e um orçamento diário opcional.</p>
+        </div>
+        <div class="feat" style="--c: var(--claude)">
+          <h3><i></i>Local, só leitura e open source</h3>
+          <p>Lê as sessões que já estão no seu computador. Não lê credenciais nem chama serviços externos, e o acesso é protegido por token. Licença MIT, sem dependências em runtime.</p>
+        </div>
+      </div>
+      <div class="split">
+        <img src="images/needs-you.png" alt="Card de agente esperando permissão">
+        <div>
+          <span class="label">Status</span>
+          <h2 style="font-size:30px">Quatro estados, nenhum ruído.</h2>
+          <p class="sub"><b style="color:var(--need)">Precisa de você</b>, <b style="color:var(--work)">trabalhando</b>, <b style="color:var(--wait)">aguardando instrução</b> e ocioso. O status vem dos hooks do Claude Code e das transcrições de cada sessão, sem nenhuma configuração manual.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="instalar">
+    <div class="wrap">
+      <span class="label">Instalação</span>
+      <h2>Um comando e ele fica sempre ligado.</h2>
+      <p class="sub">O instalador escolhe sozinho entre Docker e serviço nativo, instala o plugin no Claude Code e, no fim, mostra o link pro iPad.</p>
+      <div class="tabs">
+        <div class="tablist" role="tablist">
+          <button class="tab" role="tab" aria-selected="true" data-tab="t-agent">Pelo seu agente</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="t-curl">Um comando</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="t-docker">Docker</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="t-node">Nativo</button>
+        </div>
+        <div class="panel on" id="t-agent">
+          <div class="code block"><pre id="cmd-agent">Instale o Agent Deck na minha máquina (não neste projeto) e deixe rodando e configurado:
+- Repositório: https://github.com/Oliveiiraa/agent-deck
+- Rode: curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+- Se eu tiver Docker rodando, ele usa Docker; se não, instala como serviço nativo (precisa do Node 22.18+).
+- No fim, me mostre o endereço "No iPad" que o instalador imprimir.</pre><button class="copy" data-copy="cmd-agent">Copiar</button></div>
+          <p>Cole no Claude Code ou no Codex e ele cuida do resto.</p>
+        </div>
+        <div class="panel" id="t-curl">
+          <div class="code"><span class="p">$</span><pre id="cmd-curl">curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash</pre><button class="copy" data-copy="cmd-curl">Copiar</button></div>
+          <p>Ele baixa o projeto em <code style="font-family:var(--mono)">~/.agent-deck/app</code>, usa o Docker se estiver rodando e, se não estiver, cai no serviço nativo.</p>
+        </div>
+        <div class="panel" id="t-docker">
+          <div class="code"><span class="p">$</span><pre id="cmd-docker">git clone https://github.com/Oliveiiraa/agent-deck.git && cd agent-deck && ./install.sh --docker</pre><button class="copy" data-copy="cmd-docker">Copiar</button></div>
+          <p>O container usa <code style="font-family:var(--mono)">restart: unless-stopped</code> e volta sozinho junto com o Docker. As pastas do Claude Code e do Codex entram só pra leitura.</p>
+        </div>
+        <div class="panel" id="t-node">
+          <div class="code"><span class="p">$</span><pre id="cmd-node">git clone https://github.com/Oliveiiraa/agent-deck.git && cd agent-deck && ./install.sh --node</pre><button class="copy" data-copy="cmd-node">Copiar</button></div>
+          <p>Precisa do Node 22.18+. Instala um LaunchAgent no macOS ou um serviço <code style="font-family:var(--mono)">systemd --user</code> no Linux, que sobe no login e reinicia se cair.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ipad">
+    <div class="wrap">
+      <span class="label">No iPad</span>
+      <h2>Vira um app em três toques.</h2>
+      <div class="steps">
+        <div class="step"><h3>Abra o link</h3><p>No Safari, abra o endereço "No iPad" que o instalador mostrou. O token já vem no link.</p></div>
+        <div class="step"><h3>Adicione à Tela de Início</h3><p>Toque em Compartilhar e depois em Adicionar à Tela de Início. Pelo ícone, o painel abre em tela cheia, sem barra do navegador.</p></div>
+        <div class="step"><h3>Deixe ligado</h3><p>Toque em "Manter tela ligada". Se quiser travar o iPad no painel, use o Acesso Guiado.</p></div>
+      </div>
+      <div class="split">
+        <div>
+          <span class="label">Rede</span>
+          <h2 style="font-size:30px">Na mesma Wi-Fi, ou de qualquer lugar com Tailscale.</h2>
+          <p class="sub">O painel é servido pelo seu próprio computador, sem nuvem no meio. Pra acompanhar de fora, use o Tailscale nos dois aparelhos.</p>
+        </div>
+        <img src="images/portrait.png" alt="Agent Deck na vertical" style="max-width:380px;justify-self:center">
+      </div>
+    </div>
+  </section>
+
+  <section id="como-funciona">
+    <div class="wrap">
+      <span class="label">Por dentro</span>
+      <h2>Simples de propósito.</h2>
+      <div class="diagram"><b>~/.claude/projects/**/*.jsonl</b>  ─┐
+<b>~/.codex/sessions/**/*.jsonl</b>  ──┼──▶  <span class="g">servidor Node</span> (zero dependências)  ──<span class="b">SSE</span>──▶  <b>iPad / navegador</b>
+<b>plugin agent-deck</b> (hooks)  ─────┘       status · contexto · custo · eventos
+
+<span class="a">PermissionRequest</span> · Notification · PreToolUse · PostToolUse · Stop · SessionStart · SessionEnd</div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <span class="label">FAQ</span>
+      <h2>Perguntas frequentes</h2>
+      <div class="faq">
+        <details><summary>Preciso de Docker?</summary><p>Não. Se o Docker estiver rodando, o instalador usa ele. Se não, instala um serviço nativo, que só precisa do Node 22.18+. Pra escolher na mão, use <code>--docker</code> ou <code>--node</code>.</p></details>
+        <details><summary>O custo mostrado é o que eu pago?</summary><p>É uma estimativa pelo preço de API. Nos planos Pro/Max e ChatGPT você não paga por token, então leia como "quanto custaria na API". Os preços por modelo podem ser ajustados no <code>config.json</code>.</p></details>
+        <details><summary>É seguro deixar aberto na rede?</summary><p>O painel exige um token gerado na instalação. Os hooks só são aceitos de <code>localhost</code> ou com uma chave própria, e no Docker todas as pastas são montadas só pra leitura. O Agent Deck nunca lê credenciais.</p></details>
+        <details><summary>Funciona com o Codex?</summary><p>Sim. As sessões do Codex aparecem sozinhas. Pro fim de cada turno aparecer na hora, adicione o <code>notify</code> que o instalador indica ao <code>~/.codex/config.toml</code>.</p></details>
+        <details><summary>Como dou um nome a um agente?</summary><p>Inicie o agente com <code>AGENTDECK_LABEL=meu-bot claude</code> ou crie uma regra por pasta em <code>~/.agent-deck/config.json</code>, com cor própria.</p></details>
+        <details><summary>Como removo?</summary><p>Rode <code>./uninstall.sh</code>. Ele remove o serviço ou container e o plugin. Com <code>--purge</code>, apaga também a configuração.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>Agent Deck · open source sob a licença MIT</span>
+      <span>Feito por <a href="https://github.com/Oliveiiraa">Gabriel Oliveira</a> · <a href="https://github.com/Oliveiiraa/agent-deck">GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.copy').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const text = document.getElementById(b.dataset.copy).textContent;
+        try { await navigator.clipboard.writeText(text); } catch { return; }
+        b.textContent = 'Copiado'; b.classList.add('done');
+        setTimeout(() => { b.textContent = 'Copiar'; b.classList.remove('done'); }, 1600);
+      });
+    });
+    document.querySelectorAll('.tab').forEach((t) => {
+      t.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === t.dataset.tab));
+      });
+    });
+  </script>
+</body>
+</html>

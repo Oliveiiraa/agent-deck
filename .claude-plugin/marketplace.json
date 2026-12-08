@@ -1,0 +1,14 @@
+{
+  "name": "agent-deck",
+  "owner": {
+    "name": "Gabriel Oliveira",
+    "url": "https://github.com/Oliveiiraa"
+  },
+  "plugins": [
+    {
+      "name": "agent-deck",
+      "source": "./plugin",
+      "description": "Hooks do painel Agent Deck"
+    }
+  ]
+}

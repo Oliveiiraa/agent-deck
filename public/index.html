@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Agent Deck">
+  <meta name="theme-color" content="#050607">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/styles.css">
+  <title>Agent Deck</title>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">Agent Deck</span>
+      <span class="demo-tag" id="demo-tag" hidden>DEMO</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">Ativos</span><span class="v" id="s-active">0</span></div>
+      <div class="stat stat-need"><span class="k">Precisam de você</span><span class="v" id="s-need">0</span></div>
+      <div class="stat stat-work"><span class="k">Trabalhando</span><span class="v" id="s-work">0</span></div>
+      <div class="stat"><span class="k">Custo hoje</span><span class="v" id="s-cost">—</span></div>
+    </div>
+    <div class="clock">
+      <span class="clock-time" id="clock-time">--:--</span>
+      <span class="clock-date" id="clock-date"></span>
+    </div>
+  </header>
+
+  <div class="alert" id="alert" hidden>
+    <span class="alert-pulse" aria-hidden="true"></span>
+    <span class="alert-text" id="alert-text"></span>
+    <span class="alert-time" id="alert-time"></span>
+  </div>
+
+  <main class="layout">
+    <section class="agents" id="agents" aria-live="polite"></section>
+    <div class="empty" id="empty" hidden>
+      <div class="radar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="empty-title">Nenhum agente ativo</p>
+      <p class="empty-sub">Abra uma sessão do Claude Code ou do Codex no Mac e ela aparece aqui.</p>
+    </div>
+
+    <aside class="rail">
+      <section class="panel">
+        <h3 class="label">Hoje</h3>
+        <div class="today-cost" id="t-cost">—</div>
+        <div class="today-sub"><span id="t-tokens">0</span> tokens · estimado</div>
+        <div class="budget" id="budget" hidden>
+          <div class="budget-row"><span class="label">Orçamento</span><span id="budget-v"></span></div>
+          <div class="budget-bar"><i id="budget-fill"></i></div>
+        </div>
+        <svg class="hours" id="hours" viewBox="0 0 288 72" preserveAspectRatio="none" aria-label="Custo por hora"></svg>
+        <div class="hours-axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+      </section>
+
+      <section class="panel">
+        <h3 class="label">Por modelo</h3>
+        <ul class="models" id="models"></ul>
+      </section>
+
+      <section class="panel panel-feed">
+        <h3 class="label">Eventos</h3>
+        <ul class="feed" id="feed"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span class="conn" id="conn"><i></i><span id="conn-text">Conectando…</span></span>
+    <span class="foot-note" id="foot-note">Custos estimados pelo preço de API</span>
+    <span class="foot-actions">
+      <button type="button" id="btn-sound" class="chip">Som: desligado</button>
+      <button type="button" id="btn-wake" class="chip">Manter tela ligada</button>
+    </span>
+  </footer>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
