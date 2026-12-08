@@ -6,6 +6,8 @@
 #   ./install.sh --node        # force native service (needs Node 22.18+)
 #   ./install.sh --port 4800   # choose the port
 #   ./install.sh --no-hooks    # don't touch Claude Code
+#   ./install.sh --name deck   # iPad link becomes http://deck.local (default: agentdeck)
+#   ./install.sh --no-mdns     # don't publish the .local name
 #
 # Also works straight from GitHub:
 #   curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
@@ -16,6 +18,8 @@ AD_HOME="${AGENTDECK_HOME:-$HOME/.agent-deck}"
 MODE="auto"
 PORT_ARG=""
 WITH_HOOKS=1
+WITH_MDNS=1
+NAME_ARG=""
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 say() { printf '\033[36m▸\033[0m %s\n' "$*"; }
@@ -29,12 +33,17 @@ while [ $# -gt 0 ]; do
     --node) MODE="node" ;;
     --port) PORT_ARG="${2:-}"; shift ;;
     --no-hooks) WITH_HOOKS=0 ;;
+    --no-mdns) WITH_MDNS=0 ;;
+    --name) NAME_ARG="${2:-}"; shift ;;
     -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "Opção desconhecida: $1" ;;
   esac
   shift
 done
 if [ -n "$PORT_ARG" ] && ! [[ "$PORT_ARG" =~ ^[0-9]+$ ]]; then die "--port precisa ser um número"; fi
+if [ -n "$NAME_ARG" ] && ! [[ "$NAME_ARG" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
+  die "--name aceita só letras minúsculas, números e hífen (ex.: agentdeck, deck-do-gabriel)"
+fi
 
 OS="$(uname -s)"
 
@@ -54,7 +63,7 @@ else
     git clone --depth 1 --quiet "$REPO_URL" "$APP_DIR"
   fi
 fi
-chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
+chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/scripts/mdns.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
 
 # ───────────── 2. Configuração (~/.agent-deck) ─────────────
 mkdir -p "$AD_HOME"
@@ -87,6 +96,9 @@ fi
 [ -n "$(get_var AGENTDECK_HOOK_KEY)" ] || set_var AGENTDECK_HOOK_KEY "$(rand)"
 PORT="$(get_var AGENTDECK_PORT)"; PORT="${PORT:-4777}"
 TOKEN="$(get_var AGENTDECK_TOKEN)"
+[ -n "$NAME_ARG" ] && set_var AGENTDECK_NAME "$NAME_ARG"
+[ -n "$(get_var AGENTDECK_NAME)" ] || set_var AGENTDECK_NAME agentdeck
+DECK_NAME="$(get_var AGENTDECK_NAME)"
 
 if [ ! -f "$AD_HOME/config.json" ]; then
   printf '{\n  "dailyBudgetUsd": null,\n  "labels": []\n}\n' > "$AD_HOME/config.json"
@@ -232,6 +244,59 @@ ln -sf "$APP_DIR/bin/agent-deck" "$CLI_LINK"
 set_var AGENTDECK_CLI "$CLI_LINK"
 ok "Comando agent-deck instalado em $CLI_LINK"
 
+# ───────────── 3c. Nome bonito na rede: <nome>.local ─────────────
+MDNS_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.mdns.plist"
+MDNS_UNIT="$HOME/.config/systemd/user/agent-deck-mdns.service"
+stop_mdns() {
+  if [ -f "$MDNS_PLIST" ]; then launchctl bootout "gui/$(id -u)" "$MDNS_PLIST" 2>/dev/null || true; rm -f "$MDNS_PLIST"; fi
+  if [ -f "$MDNS_UNIT" ]; then
+    systemctl --user disable --now agent-deck-mdns.service >/dev/null 2>&1 || true
+    rm -f "$MDNS_UNIT"; systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
+}
+stop_mdns
+set_var AGENTDECK_MDNS 0
+if [ "$WITH_MDNS" = "1" ]; then
+  if [ "$OS" = "Darwin" ]; then
+    cat > "$MDNS_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.agentdeck.mdns</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$APP_DIR/scripts/mdns.sh</string><string>$DECK_NAME</string><string>$PORT</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$AD_HOME/mdns.log</string>
+  <key>StandardErrorPath</key><string>$AD_HOME/mdns.log</string>
+</dict>
+</plist>
+PLIST
+    launchctl bootstrap "gui/$(id -u)" "$MDNS_PLIST" && set_var AGENTDECK_MDNS 1
+  elif command -v avahi-publish >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$MDNS_UNIT")"
+    cat > "$MDNS_UNIT" <<UNIT
+[Unit]
+Description=Agent Deck ($DECK_NAME.local)
+After=network-online.target avahi-daemon.service
+
+[Service]
+ExecStart=/bin/bash $APP_DIR/scripts/mdns.sh $DECK_NAME $PORT
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload
+    systemctl --user enable --now agent-deck-mdns.service >/dev/null && set_var AGENTDECK_MDNS 1
+  else
+    warn "Sem Bonjour/avahi: o iPad vai usar o IP (para ter $DECK_NAME.local no Linux: instale avahi-utils)."
+  fi
+  [ "$(get_var AGENTDECK_MDNS)" = "1" ] && ok "Endereço $DECK_NAME.local publicado na rede"
+fi
+
 # ───────────── 4. Hooks do Claude Code ─────────────
 if [ "$WITH_HOOKS" = "1" ]; then
   if command -v claude >/dev/null 2>&1; then
@@ -267,13 +332,20 @@ lan_ip() {
   else hostname -I 2>/dev/null | awk '{print $1}'; fi
 }
 IP="$(lan_ip)"
-LOCAL_URL="http://localhost:$PORT/?t=$TOKEN"
-IPAD_URL="http://${IP:-<ip-deste-computador>}:$PORT/?t=$TOKEN"
+PORT_SUFFIX=":$PORT"; [ "$PORT" = "80" ] && PORT_SUFFIX=""
+LOCAL_URL="http://localhost$PORT_SUFFIX/?t=$TOKEN"
+IP_URL="http://${IP:-<ip-deste-computador>}$PORT_SUFFIX/?t=$TOKEN"
+if [ "$(get_var AGENTDECK_MDNS)" = "1" ]; then
+  IPAD_URL="http://$DECK_NAME.local$PORT_SUFFIX/?t=$TOKEN"
+else
+  IPAD_URL="$IP_URL"
+fi
 
 echo
 bold "Agent Deck instalado ($MODE)"
 echo "  Neste computador:  $LOCAL_URL"
 echo "  No iPad:           $IPAD_URL"
+[ "$IPAD_URL" != "$IP_URL" ] && echo "  (ou pelo IP:       $IP_URL)"
 if command -v qrencode >/dev/null 2>&1 && [ -n "$IP" ]; then
   echo; qrencode -t ANSIUTF8 "$IPAD_URL"
 fi

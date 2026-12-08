@@ -236,15 +236,15 @@
       <span class="label">No iPad</span>
       <h2>Vira um app em três toques.</h2>
       <div class="steps">
-        <div class="step"><h3>Abra o link</h3><p>No Safari, abra o endereço "No iPad" que o instalador mostrou. O token já vem no link.</p></div>
+        <div class="step"><h3>Abra o link</h3><p>No Safari, abra o endereço "No iPad" que o instalador mostrou, algo como <code style="font-family:var(--mono)">http://agentdeck.local:4777</code>. O token já vem no link.</p></div>
         <div class="step"><h3>Adicione à Tela de Início</h3><p>Toque em Compartilhar e depois em Adicionar à Tela de Início. Pelo ícone, o painel abre em tela cheia, sem barra do navegador.</p></div>
         <div class="step"><h3>Deixe ligado</h3><p>Toque em "Manter tela ligada". Se quiser travar o iPad no painel, use o Acesso Guiado.</p></div>
       </div>
       <div class="split">
         <div>
           <span class="label">Rede</span>
-          <h2 style="font-size:30px">Na mesma Wi-Fi, ou de qualquer lugar com Tailscale.</h2>
-          <p class="sub">O painel é servido pelo seu próprio computador, sem nuvem no meio. Pra acompanhar de fora, use o Tailscale nos dois aparelhos.</p>
+          <h2 style="font-size:30px">Um endereço fixo: agentdeck.local</h2>
+          <p class="sub">O instalador publica o painel na rede pelo Bonjour, então o iPad abre <code style="font-family:var(--mono)">agentdeck.local</code> mesmo quando o IP do computador muda. Tudo é servido pelo seu próprio computador, sem nuvem no meio. Pra acompanhar de fora de casa, use o Tailscale nos dois aparelhos.</p>
         </div>
         <img src="images/portrait.png" alt="Agent Deck na vertical" style="max-width:380px;justify-self:center">
       </div>
@@ -273,6 +273,7 @@
         <details><summary>É seguro deixar aberto na rede?</summary><p>O painel exige um token gerado na instalação. Os hooks só são aceitos de <code>localhost</code> ou com uma chave própria, e no Docker todas as pastas são montadas só pra leitura. O Agent Deck nunca lê credenciais.</p></details>
         <details><summary>Funciona com o Codex?</summary><p>Sim. As sessões do Codex aparecem sozinhas. Pro fim de cada turno aparecer na hora, adicione o <code>notify</code> que o instalador indica ao <code>~/.codex/config.toml</code>.</p></details>
         <details><summary>Como dou um nome a um agente?</summary><p>Inicie o agente com <code>AGENTDECK_LABEL=meu-bot claude</code> ou crie uma regra por pasta em <code>~/.agent-deck/config.json</code>, com cor própria.</p></details>
+        <details><summary>Dá pra ter um link mais bonito?</summary><p>Já vem por padrão: <code>http://agentdeck.local:4777</code>. Com <code>agent-deck rename deck</code> vira <code>deck.local</code>, e com <code>./install.sh --port 80</code> a porta some do link. Usamos <code>.local</code> e não <code>.localhost</code> porque <code>*.localhost</code> sempre aponta pro aparelho que abre o link, então no iPad apontaria pro iPad, e não pro computador.</p></details>
         <details><summary>Perdi o link do iPad. E agora?</summary><p>Rode <code>agent-deck</code> no terminal. O instalador coloca esse comando no seu PATH, e ele mostra de novo os links deste computador e do iPad. <code>agent-deck help</code> lista o resto: status, logs, restart, update e uninstall.</p></details>
         <details><summary>Como removo?</summary><p>Rode <code>agent-deck uninstall</code>. Ele remove o serviço ou container, o plugin e o comando. Com <code>--purge</code>, apaga também a configuração.</p></details>
       </div>

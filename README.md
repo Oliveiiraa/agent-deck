@@ -106,10 +106,11 @@ No modo nativo o painel vira um serviço do sistema: LaunchAgent no macOS, `syst
    - sem Docker, como serviço nativo.
 2. **Instala o plugin `agent-deck` no Claude Code**, usando o próprio `claude plugin`. Ele manda pro painel os eventos de cada sessão: início, ferramentas, pedidos de permissão e fim de turno. Não bloqueia nem altera nada no Claude Code.
 3. **Cria a pasta `~/.agent-deck/`** com um token de acesso e uma chave para os hooks.
-4. **Instala o comando `agent-deck`**, que mostra os links e gerencia o painel a qualquer momento.
-5. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
+4. **Publica o endereço `agentdeck.local`** na rede, pro iPad não depender do IP.
+5. **Instala o comando `agent-deck`**, que mostra os links e gerencia o painel a qualquer momento.
+6. **Imprime o link pro iPad**, já com o token. Se você tiver o `qrencode`, imprime também um QR code.
 
-Opções: `--docker`, `--node`, `--port 4800`, `--no-hooks`.
+Opções: `--docker`, `--node`, `--port 4800`, `--name deck`, `--no-mdns`, `--no-hooks`.
 
 Sessões que já estavam abertas precisam de `/reload-plugins` (ou de serem reabertas) pra começar a mandar eventos.
 
@@ -125,6 +126,23 @@ Sessões que já estavam abertas precisam de `/reload-plugins` (ou de serem reab
 
 > [!TIP]
 > O iPad e o computador precisam estar na mesma rede. Pra acompanhar de fora de casa, instale o [Tailscale](https://tailscale.com) nos dois e use o IP do Tailscale.
+
+## Um link bonito pro iPad
+
+No Mac, o instalador publica o painel na rede como **`agentdeck.local`**, usando o Bonjour, o mesmo mecanismo que acha impressoras e AirPlay. No Linux, o equivalente é o avahi. Assim o iPad abre:
+
+```
+http://agentdeck.local:4777
+```
+
+Esse endereço não muda quando o IP do Mac muda. Depois do primeiro acesso com o link que tem `?t=`, o iPad guarda o token, e o endereço curto já basta.
+
+- **Trocar o nome:** `agent-deck rename deck` muda o endereço pra `http://deck.local:4777`. Use isso se tiver mais de um computador com o Agent Deck.
+- **Tirar a porta do link:** `./install.sh --port 80` deixa o endereço como `http://agentdeck.local`. No macOS isso funciona sem `sudo`; no Linux, só no modo Docker.
+- **Desligar:** `./install.sh --no-mdns` deixa o iPad usando o IP.
+
+> [!NOTE]
+> **Por que `.local` e não `.localhost`?** Um endereço `*.localhost` sempre aponta pro próprio aparelho que está abrindo. No iPad, ele apontaria pro iPad, não pro Mac. Além disso, o Safari não resolve subdomínios de `.localhost` sem editar o `/etc/hosts`. Já o `.local` funciona no iPad, no Mac e no Safari, sem configurar nada.
 
 ## Dando nome aos agentes
 
@@ -199,6 +217,7 @@ agent-deck            # mostra de novo os links (deste computador e do iPad)
 | `agent-deck logs` | Acompanha os logs, no Docker, no launchd ou no systemd |
 | `agent-deck restart` | Reinicia o servidor |
 | `agent-deck stop` / `start` | Para ou inicia o servidor |
+| `agent-deck rename deck` | Troca o endereço do iPad pra `http://deck.local` |
 | `agent-deck config` | Edita nomes, orçamento e preços |
 | `agent-deck update` | Baixa a versão nova e reinstala no mesmo modo |
 | `agent-deck uninstall` | Remove tudo; com `--purge`, apaga também `~/.agent-deck` |

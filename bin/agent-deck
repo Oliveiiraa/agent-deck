@@ -36,22 +36,31 @@ lan_ip() {
     hostname -I 2>/dev/null | awk '{print $1}'
   fi
 }
-local_url() { echo "http://localhost:$PORT/?t=$TOKEN"; }
-ipad_url() {
+DECK_NAME="$(get_var AGENTDECK_NAME)"; DECK_NAME="${DECK_NAME:-agentdeck}"
+MDNS="$(get_var AGENTDECK_MDNS)"
+SUFFIX=":$PORT"; [ "$PORT" = "80" ] && SUFFIX=""
+local_url() { echo "http://localhost$SUFFIX/?t=$TOKEN"; }
+ip_url() {
   local ip; ip="$(lan_ip)"
-  echo "http://${ip:-<ip-deste-computador>}:$PORT/?t=$TOKEN"
+  echo "http://${ip:-<ip-deste-computador>}$SUFFIX/?t=$TOKEN"
 }
+ipad_url() {
+  if [ "$MDNS" = "1" ]; then echo "http://$DECK_NAME.local$SUFFIX/?t=$TOKEN"; else ip_url; fi
+}
+mdns_running() { pgrep -f "scripts/mdns.sh $DECK_NAME" >/dev/null 2>&1; }
 healthy() { curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; }
 
 cmd_url() {
   bold "Agent Deck"
   echo "  Neste computador:  $(local_url)"
   echo "  No iPad:           $(ipad_url)"
+  [ "$MDNS" = "1" ] && echo "  (ou pelo IP:       $(ip_url))"
   if command -v qrencode >/dev/null 2>&1 && [ -n "$(lan_ip)" ]; then
     echo; qrencode -t ANSIUTF8 "$(ipad_url)"
   fi
   echo
   dim "  No iPad: abra no Safari → Compartilhar → Adicionar à Tela de Início."
+  dim "  Depois do primeiro acesso o iPad lembra do token: http://$DECK_NAME.local$SUFFIX já basta."
   if ! healthy; then echo; bad "O servidor não está respondendo. Rode: agent-deck status"; fi
 }
 
@@ -61,6 +70,9 @@ cmd_status() {
   echo "  Porta:     $PORT"
   echo "  Código:    $APP_DIR"
   echo "  Config:    $AD_HOME"
+  if [ "$MDNS" = "1" ]; then
+    if mdns_running; then ok "$DECK_NAME.local publicado na rede"; else bad "$DECK_NAME.local não está sendo publicado (rode: agent-deck restart)"; fi
+  fi
   if healthy; then
     local n
     n="$(curl -fsS -m 2 "http://127.0.0.1:$PORT/api/state?t=$TOKEN" 2>/dev/null \
@@ -109,7 +121,14 @@ cmd_stop() {
   ok "Parado (volta a subir sozinho no próximo login/boot; para remover de vez: agent-deck uninstall)"
 }
 
+restart_mdns() {
+  [ "$MDNS" = "1" ] || return 0
+  if [ "$OS" = "Darwin" ]; then launchctl kickstart -k "gui/$(id -u)/dev.agentdeck.mdns" 2>/dev/null
+  else systemctl --user restart agent-deck-mdns 2>/dev/null; fi
+}
+
 cmd_restart() {
+  restart_mdns
   case "$MODE" in
     docker) docker restart agent-deck >/dev/null ;;
     launchd) launchctl kickstart -k "gui/$(id -u)/$LAUNCHD_LABEL" ;;
@@ -124,10 +143,8 @@ cmd_restart() {
 cmd_update() {
   [ -d "$APP_DIR/.git" ] || die "$APP_DIR não é um clone git; atualize manualmente."
   git -C "$APP_DIR" pull --ff-only || die "Não deu para atualizar (alterações locais em $APP_DIR?)."
-  local flag=""
-  [ "$MODE" = "docker" ] && flag="--docker"
-  case "$MODE" in launchd|systemd|background) flag="--node" ;; esac
-  exec "$APP_DIR/install.sh" $flag
+  if [ "$MODE" = "docker" ]; then exec "$APP_DIR/install.sh" --docker; fi
+  exec "$APP_DIR/install.sh" --node
 }
 
 cmd_open() {
@@ -153,6 +170,7 @@ $(bold "agent-deck") — gerencia o Agent Deck instalado nesta máquina
   agent-deck logs         Acompanha os logs
   agent-deck restart      Reinicia o servidor
   agent-deck stop|start   Para ou inicia
+  agent-deck rename deck  Troca o endereço do iPad para http://deck.local
   agent-deck config       Edita nomes, orçamento e preços (~/.agent-deck/config.json)
   agent-deck update       Baixa a versão nova e reinstala
   agent-deck uninstall    Remove tudo (use --purge para apagar também ~/.agent-deck)
@@ -168,6 +186,9 @@ case "${1:-url}" in
   stop) cmd_stop ;;
   restart) cmd_restart ;;
   update|upgrade) cmd_update ;;
+  rename) shift; [ -n "${1:-}" ] || die "Uso: agent-deck rename <nome>   (vira <nome>.local)"
+          if [ "$MODE" = docker ]; then exec "$APP_DIR/install.sh" --name "$1" --docker
+          else exec "$APP_DIR/install.sh" --name "$1" --node; fi ;;
   config) cmd_config ;;
   uninstall) shift; exec "$APP_DIR/uninstall.sh" "$@" ;;
   -h|--help|help) cmd_help ;;

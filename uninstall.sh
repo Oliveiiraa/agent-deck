@@ -23,6 +23,19 @@ if [ -f "$PLIST" ]; then
   launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null
   rm -f "$PLIST" && ok "Serviço do macOS removido"
 fi
+MDNS_PLIST="$HOME/Library/LaunchAgents/dev.agentdeck.mdns.plist"
+if [ -f "$MDNS_PLIST" ]; then
+  launchctl bootout "gui/$(id -u)" "$MDNS_PLIST" 2>/dev/null
+  rm -f "$MDNS_PLIST" && ok "Nome .local removido da rede"
+fi
+MDNS_UNIT="$HOME/.config/systemd/user/agent-deck-mdns.service"
+if [ -f "$MDNS_UNIT" ]; then
+  systemctl --user disable --now agent-deck-mdns.service >/dev/null 2>&1
+  rm -f "$MDNS_UNIT" && systemctl --user daemon-reload >/dev/null 2>&1
+  ok "Nome .local removido da rede"
+fi
+pkill -f "scripts/mdns.sh" 2>/dev/null
+
 UNIT="$HOME/.config/systemd/user/agent-deck.service"
 if [ -f "$UNIT" ]; then
   systemctl --user disable --now agent-deck.service >/dev/null 2>&1
