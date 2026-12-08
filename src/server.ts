@@ -7,6 +7,7 @@ import { appVersion, loadConfig, PUBLIC_DIR } from './config.ts';
 import { demoState } from './demo.ts';
 import { Store } from './store.ts';
 import { Updates } from './updates.ts';
+import { channelNames, Notifier } from './notify.ts';
 import type { ClaudeHookPayload, CodexNotifyPayload, ConnectInfo, DeckState } from './types.ts';
 import { Watcher } from './watcher.ts';
 
@@ -29,6 +30,7 @@ const clients = new Set<ServerResponse>();
 
 const version = appVersion();
 const updates = new Updates(cfg, version);
+const notifier = new Notifier(cfg);
 
 /** mdns.sh rewrites ~/.agent-deck/mdns.state every 15 s with the IP it is publishing. */
 async function mdnsState(): Promise<{ active: boolean; ip: string | null }> {
@@ -53,6 +55,7 @@ async function connectInfo(): Promise<ConnectInfo> {
       mode: 'demo',
       version,
       demo: true,
+      notify: ['ntfy'],
     };
   }
   const mdns = await mdnsState();
@@ -68,6 +71,7 @@ async function connectInfo(): Promise<ConnectInfo> {
     mode: cfg.mode,
     version,
     demo: false,
+    notify: channelNames(cfg.notify),
   };
 }
 
@@ -168,6 +172,12 @@ const server = createServer((req, res) => {
       );
     }
 
+    if (path === '/api/notify/test' && req.method === 'POST') {
+      if (DEMO) return send(res, 409, JSON.stringify({ ok: false, message: 'Indisponível no modo demo' }), MIME['.json']);
+      const r = await notifier.test();
+      return send(res, r.ok ? 200 : 409, JSON.stringify(r), MIME['.json']);
+    }
+
     if (path === '/api/update' && req.method === 'POST') {
       if (DEMO) return send(res, 409, JSON.stringify({ ok: false, message: 'Indisponível no modo demo' }), MIME['.json']);
       const r = await updates.request();
@@ -221,6 +231,10 @@ function lanAddresses(): string[] {
 
 async function main(): Promise<void> {
   if (!DEMO) updates.start();
+  if (!DEMO && notifier.enabled) {
+    setInterval(() => notifier.tick(store.snapshot(Date.now()).agents, Date.now()), 2000).unref();
+    console.log(`  Avisos no celular: ${channelNames(cfg.notify).join(', ')}`);
+  }
   if (!DEMO) {
     await watcher.discover();
     await watcher.poll();

@@ -124,6 +124,8 @@ export interface ConnectInfo {
   mode: string | null;
   version: string;
   demo: boolean;
+  /** Configured phone-notification channels (names only, never secrets). */
+  notify: string[];
 }
 
 /** Everything in DeckState except the app/update block, which the server adds. */

@@ -558,6 +558,26 @@ async function openConnect() {
     ul.append(li);
   }
 
+  const nrow = $('connect-notify');
+  nrow.replaceChildren(el('span', 'label', 'Avisos no celular'));
+  const ntext = el('span', 'grow');
+  if (info.notify.length) {
+    ntext.append(el('span', 'ok-text', info.notify.join(', ')), document.createTextNode(' · avisa quando um agente precisa de você'));
+    const tbtn = el('button', 'copy-btn', 'Enviar teste');
+    tbtn.type = 'button';
+    tbtn.addEventListener('click', async () => {
+      tbtn.textContent = 'Enviando…';
+      const r = await fetch('/api/notify/test', { method: 'POST' }).then((x) => x.json()).catch(() => ({ ok: false }));
+      tbtn.textContent = r.ok ? 'Enviado' : 'Falhou';
+      tbtn.classList.toggle('done', !!r.ok);
+      setTimeout(() => { tbtn.textContent = 'Enviar teste'; tbtn.classList.remove('done'); }, 2500);
+    });
+    nrow.append(ntext, tbtn);
+  } else {
+    ntext.append(document.createTextNode('Desligados. No computador, rode '), el('code', '', 'agent-deck notify ntfy'));
+    nrow.append(ntext, copyButton('agent-deck notify ntfy'));
+  }
+
   $('connect-meta').textContent = [
     `Agent Deck v${info.version}`,
     info.demo ? 'modo demo (links de exemplo)' : info.mode ? `modo ${info.mode}` : null,

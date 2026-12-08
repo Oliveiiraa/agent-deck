@@ -16,6 +16,13 @@ die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 [ -f "$ENV_FILE" ] || die "Agent Deck não está instalado (não achei $ENV_FILE). Rode o install.sh."
 
 get_var() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+set_var() {
+  local tmp; tmp="$(mktemp)"
+  grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
+  [ -n "${2:-}" ] && printf '%s=%s\n' "$1" "$2" >> "$tmp"
+  mv "$tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"
+}
+rand_id() { openssl rand -hex "${1:-6}" 2>/dev/null || od -An -N"${1:-6}" -tx1 /dev/urandom | tr -d ' \n'; }
 PORT="$(get_var AGENTDECK_PORT)"; PORT="${PORT:-4777}"
 TOKEN="$(get_var AGENTDECK_TOKEN)"
 MODE="$(get_var AGENTDECK_MODE)"; MODE="${MODE:-desconhecido}"
@@ -284,6 +291,67 @@ cmd_doctor() {
   return 1
 }
 
+cmd_notify() {
+  local sub="${1:-status}"
+  case "$sub" in
+    status)
+      bold "Avisos no celular"
+      local topic tg wh any=0
+      topic="$(get_var AGENTDECK_NTFY_TOPIC)"; tg="$(get_var AGENTDECK_TELEGRAM_CHAT_ID)"; wh="$(get_var AGENTDECK_WEBHOOK_URL)"
+      if [ -n "$topic" ]; then any=1; ok "ntfy: $(get_var AGENTDECK_NTFY_SERVER | sed 's#^$#https://ntfy.sh#')/$topic"; fi
+      if [ -n "$tg" ]; then any=1; ok "Telegram: chat $tg"; fi
+      if [ -n "$wh" ]; then any=1; ok "Webhook: $(printf '%s' "$wh" | sed -E 's#^(https?://[^/]+).*#\1/…#')"; fi
+      [ "$any" = 1 ] || { echo "  Nenhum canal configurado."; echo "  Comece com: agent-deck notify ntfy"; }
+      echo
+      echo "  Avisa depois de:  $(get_var AGENTDECK_NOTIFY_DELAY | sed 's/^$/15/')s parado esperando você"
+      echo "  Ao terminar:      $( [ "$(get_var AGENTDECK_NOTIFY_DONE)" = 1 ] && echo ligado || echo desligado)  (agent-deck notify done on|off)"
+      echo "  Com o comando:    $( [ "$(get_var AGENTDECK_NOTIFY_DETAILS)" = 0 ] && echo não || echo sim)  (agent-deck notify details on|off)"
+      ;;
+    ntfy)
+      local topic="${2:-}" server="${3:-https://ntfy.sh}"
+      [ -n "$topic" ] || topic="$(get_var AGENTDECK_NTFY_TOPIC)"
+      [ -n "$topic" ] || topic="agentdeck-$(rand_id 8)"
+      set_var AGENTDECK_NTFY_TOPIC "$topic"
+      set_var AGENTDECK_NTFY_SERVER "$server"
+      cmd_restart >/dev/null
+      bold "Avisos pelo ntfy ligados"
+      echo "  1. Instale o app ntfy no celular (App Store ou Google Play)."
+      echo "  2. Toque em + e assine o tópico:  $topic"
+      [ "$server" != "https://ntfy.sh" ] && echo "     (servidor: $server)"
+      echo "  3. Teste:  agent-deck notify test"
+      if command -v qrencode >/dev/null 2>&1; then echo; qrencode -t ANSIUTF8 "$server/$topic"; fi
+      echo
+      dim "  O nome do tópico funciona como senha: quem souber pode ler os avisos. Não compartilhe."
+      ;;
+    telegram)
+      [ -n "${2:-}" ] && [ -n "${3:-}" ] || die "Uso: agent-deck notify telegram <token-do-bot> <chat-id>   (veja o README)"
+      set_var AGENTDECK_TELEGRAM_BOT_TOKEN "$2"
+      set_var AGENTDECK_TELEGRAM_CHAT_ID "$3"
+      cmd_restart >/dev/null; ok "Avisos pelo Telegram ligados. Teste: agent-deck notify test" ;;
+    webhook)
+      [ -n "${2:-}" ] || die "Uso: agent-deck notify webhook <url>"
+      set_var AGENTDECK_WEBHOOK_URL "$2"
+      cmd_restart >/dev/null; ok "Webhook ligado. Teste: agent-deck notify test" ;;
+    done|details)
+      local key=AGENTDECK_NOTIFY_DONE; [ "$sub" = details ] && key=AGENTDECK_NOTIFY_DETAILS
+      case "${2:-}" in on) set_var "$key" 1 ;; off) set_var "$key" 0 ;; *) die "Uso: agent-deck notify $sub on|off" ;; esac
+      cmd_restart >/dev/null; ok "Pronto" ;;
+    delay)
+      [[ "${2:-}" =~ ^[0-9]+$ ]] || die "Uso: agent-deck notify delay <segundos>"
+      set_var AGENTDECK_NOTIFY_DELAY "$2"; cmd_restart >/dev/null; ok "Avisa depois de ${2}s" ;;
+    off)
+      for k in AGENTDECK_NTFY_TOPIC AGENTDECK_NTFY_SERVER AGENTDECK_NTFY_TOKEN AGENTDECK_TELEGRAM_BOT_TOKEN \
+               AGENTDECK_TELEGRAM_CHAT_ID AGENTDECK_WEBHOOK_URL; do set_var "$k" ""; done
+      cmd_restart >/dev/null; ok "Avisos desligados" ;;
+    test)
+      local out
+      out="$(curl -sS -m 15 -X POST "http://127.0.0.1:$PORT/api/notify/test?t=$TOKEN" 2>&1)" || die "O servidor não respondeu"
+      case "$out" in *'"ok":true'*) ok "$(printf '%s' "$out" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p')" ;;
+                     *) bad "$(printf '%s' "$out" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p')"; return 1 ;; esac ;;
+    *) die "Uso: agent-deck notify [status|ntfy|telegram|webhook|test|done|details|delay|off]" ;;
+  esac
+}
+
 cmd_open() {
   if [ "$OS" = "Darwin" ]; then open "$(local_url)"
   elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$(local_url)" >/dev/null 2>&1
@@ -308,6 +376,7 @@ $(bold "agent-deck") — gerencia o Agent Deck instalado nesta máquina
   agent-deck logs         Acompanha os logs
   agent-deck restart      Reinicia o servidor
   agent-deck stop|start   Para ou inicia
+  agent-deck notify       Avisos no celular (ntfy, Telegram ou webhook) quando um agente precisa de você
   agent-deck rename deck  Troca o endereço do iPad para http://deck.local
   agent-deck config       Edita nomes, orçamento e preços (~/.agent-deck/config.json)
   agent-deck update       Baixa a versão nova e reinstala
@@ -319,6 +388,7 @@ case "${1:-url}" in
   url|link|links) cmd_url ;;
   status) cmd_status ;;
   doctor) cmd_doctor ;;
+  notify) shift; cmd_notify "$@" ;;
   open) cmd_open ;;
   logs|log) cmd_logs ;;
   start) cmd_start ;;

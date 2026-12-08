@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { notifySettings, type NotifySettings } from './notify.ts';
 import type { Provider } from './types.ts';
 
 export interface PriceRule {
@@ -56,6 +57,8 @@ export interface DeckConfig {
   updateCheck: boolean;
   /** install.sh set up the host-side updater, so the panel can trigger updates. */
   updaterEnabled: boolean;
+  /** Phone notifications (ntfy, Telegram, webhook). */
+  notify: NotifySettings;
   labels: LabelRule[];
   prices: PriceRule[];
   defaultContextWindow: { claude: number; codex: number };
@@ -129,6 +132,7 @@ export function defaults(): DeckConfig {
     repoSlug: 'Oliveiiraa/agent-deck',
     updateCheck: true,
     updaterEnabled: false,
+    notify: notifySettings({}),
     labels: [],
     prices: DEFAULT_PRICES,
     defaultContextWindow: { claude: 200_000, codex: 272_000 },
@@ -183,6 +187,7 @@ export function loadConfig(): DeckConfig {
   if (env['AGENTDECK_REPO_SLUG']) cfg.repoSlug = env['AGENTDECK_REPO_SLUG'];
   cfg.updateCheck = env['AGENTDECK_UPDATE_CHECK'] !== '0';
   cfg.updaterEnabled = env['AGENTDECK_UPDATER'] === '1';
+  cfg.notify = notifySettings(env);
   // agent-deck.env holds the host port; inside Docker AGENTDECK_PORT is the container port.
   cfg.publicPort = Number(fileEnv['AGENTDECK_PORT'] ?? cfg.port) || cfg.port;
   return cfg;

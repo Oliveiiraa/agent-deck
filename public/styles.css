@@ -348,6 +348,12 @@ body {
 .chip-update[data-state="done"] { background: transparent; color: var(--work); border-color: rgba(62, 224, 161, 0.45); }
 @keyframes pulse-text { 50% { opacity: 0.55; } }
 
+.notify-row { display: flex; align-items: center; gap: 12px; margin: 0 24px 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); font-size: 13px; color: var(--text-2); }
+.notify-row .label { flex: none; }
+.notify-row .grow { flex: 1; min-width: 0; }
+.notify-row code { font-family: var(--mono); color: var(--text); }
+.notify-row .ok-text { color: var(--work); }
+
 /* ───────── update sheet ───────── */
 .sheet-sm { width: min(520px, calc(100vw - 40px)); }
 .update-body { padding: 18px 24px 24px; }
