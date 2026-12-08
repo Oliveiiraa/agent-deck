@@ -9,11 +9,15 @@
 #   ./install.sh --name deck   # iPad link becomes http://deck.local (default: agentdeck)
 #   ./install.sh --no-mdns     # don't publish the .local name
 #
-# Also works straight from GitHub:
-#   curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+# Also works straight from GitHub (installs the latest release):
+#   curl -fsSL https://github.com/Oliveiiraa/agent-deck/releases/latest/download/install.sh | bash
 set -euo pipefail
 
-REPO_URL="${AGENTDECK_REPO:-https://github.com/Oliveiiraa/agent-deck.git}"
+REPO_SLUG="${AGENTDECK_REPO_SLUG:-Oliveiiraa/agent-deck}"
+REPO_URL="${AGENTDECK_REPO:-https://github.com/$REPO_SLUG.git}"
+# Release to install when downloading. The release workflow pins this to the release's own tag
+# in the install.sh attached to each release; empty means "latest release".
+AGENTDECK_REF="${AGENTDECK_REF:-}"
 AD_HOME="${AGENTDECK_HOME:-$HOME/.agent-deck}"
 MODE="auto"
 PORT_ARG=""
@@ -48,21 +52,40 @@ fi
 OS="$(uname -s)"
 
 # ───────────── 1. Código ─────────────
+latest_tag() {
+  curl -fsSL -m 10 -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$REPO_SLUG/releases/latest" 2>/dev/null \
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1
+}
+
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+MANAGED=0
 if [ -n "$SCRIPT_PATH" ] && [ -f "$(dirname "$SCRIPT_PATH")/src/server.ts" ]; then
+  # Run from a checkout (a clone you manage, or ~/.agent-deck/app via `agent-deck update`): use it as is.
   APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+  [ "$APP_DIR" = "$AD_HOME/app" ] && MANAGED=1
 else
+  # Downloaded (curl | bash): keep a clone in ~/.agent-deck/app pinned to a release tag.
   APP_DIR="$AD_HOME/app"
+  MANAGED=1
   command -v git >/dev/null || die "Precisa do git para baixar o Agent Deck."
+  REF="${AGENTDECK_REF:-$(latest_tag)}"
+  if [ -z "$REF" ]; then
+    warn "Nenhuma release publicada ainda; usando a branch main."
+    REF="main"
+  fi
+  mkdir -p "$AD_HOME"
   if [ -d "$APP_DIR/.git" ]; then
-    say "Atualizando o Agent Deck em $APP_DIR"
-    git -C "$APP_DIR" pull --ff-only --quiet
+    say "Atualizando o Agent Deck para $REF"
+    git -C "$APP_DIR" fetch --quiet --depth 1 origin "+refs/tags/$REF:refs/tags/$REF" 2>/dev/null \
+      || git -C "$APP_DIR" fetch --quiet --depth 1 origin "$REF"
+    git -C "$APP_DIR" checkout --quiet --force "$REF" 2>/dev/null || git -C "$APP_DIR" checkout --quiet --force FETCH_HEAD
   else
-    say "Baixando o Agent Deck em $APP_DIR"
-    mkdir -p "$AD_HOME"
-    git clone --depth 1 --quiet "$REPO_URL" "$APP_DIR"
+    say "Baixando o Agent Deck $REF"
+    git clone --quiet --depth 1 --branch "$REF" "$REPO_URL" "$APP_DIR"
   fi
 fi
+APP_VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$APP_DIR/package.json" | head -n 1)"
 chmod +x "$APP_DIR/plugin/hooks/send.sh" "$APP_DIR/scripts/codex-notify.sh" "$APP_DIR/scripts/mdns.sh" \
   "$APP_DIR/scripts/updater.sh" "$APP_DIR/bin/agent-deck" 2>/dev/null || true
 
@@ -152,6 +175,19 @@ if [ "$MODE" = "docker" ]; then
   docker_ok || die "O Docker não está rodando. Abra o Docker Desktop ou use ./install.sh --node."
   stop_native
   say "Subindo o container (Docker reinicia o Agent Deck sozinho)"
+  # Releases publish a ready image; a clone you manage is built locally.
+  IMAGE="agent-deck:local"
+  COMPOSE_UP=(up -d --build)
+  if [ "$MANAGED" = "1" ] && [ -n "$APP_VERSION" ]; then
+    candidate="ghcr.io/$(printf '%s' "$REPO_SLUG" | tr '[:upper:]' '[:lower:]'):$APP_VERSION"
+    if docker pull --quiet "$candidate" >/dev/null 2>&1; then
+      IMAGE="$candidate"
+      COMPOSE_UP=(up -d --no-build)
+    else
+      warn "Imagem $candidate não encontrada; construindo localmente."
+    fi
+  fi
+  AGENTDECK_IMAGE="$IMAGE" \
   AGENTDECK_PORT="$PORT" \
   AGENTDECK_HOME="$AD_HOME" \
   AGENTDECK_TOKEN="$TOKEN" \
@@ -161,7 +197,7 @@ if [ "$MODE" = "docker" ]; then
   AGENTDECK_CLAUDE_HOST_DIR="$CLAUDE_DIR" \
   AGENTDECK_CODEX_HOST_DIR="$CODEX_DIR" \
   TZ="$(host_tz)" \
-    compose -f "$APP_DIR/compose.yaml" -p agent-deck up -d --build --quiet-pull >/dev/null
+    compose -f "$APP_DIR/compose.yaml" -p agent-deck "${COMPOSE_UP[@]}" >/dev/null
   ok "Container agent-deck rodando"
   SERVICE_MODE="docker"
 else
@@ -230,6 +266,8 @@ UNIT
 fi
 set_var AGENTDECK_MODE "$SERVICE_MODE"
 set_var AGENTDECK_APP_DIR "$APP_DIR"
+set_var AGENTDECK_MANAGED "$MANAGED"
+set_var AGENTDECK_REPO_SLUG "$REPO_SLUG"
 
 # ───────────── 3b. Comando agent-deck no PATH ─────────────
 # So the links and commands are never lost with the terminal history.
@@ -416,7 +454,7 @@ else
 fi
 
 echo
-bold "Agent Deck instalado ($MODE)"
+bold "Agent Deck ${APP_VERSION:+v$APP_VERSION }instalado ($MODE)"
 echo "  Neste computador:  $LOCAL_URL"
 echo "  No iPad:           $IPAD_URL"
 [ "$IPAD_URL" != "$IP_URL" ] && echo "  (ou pelo IP:       $IP_URL)"

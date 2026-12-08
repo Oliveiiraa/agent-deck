@@ -3,7 +3,8 @@ name: agent-deck
 services:
   agent-deck:
     build: .
-    image: agent-deck:local
+    # Releases: ghcr.io/oliveiiraa/agent-deck:<versão> (o install.sh escolhe). Clone local: build.
+    image: ${AGENTDECK_IMAGE:-agent-deck:local}
     container_name: agent-deck
     restart: unless-stopped
     # Mesmo usuário do host, para conseguir ler ~/.claude no Linux.

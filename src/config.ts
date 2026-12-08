@@ -108,7 +108,7 @@ function readEnvFile(file: string): Record<string, string> {
   return out;
 }
 
-function defaults(): DeckConfig {
+export function defaults(): DeckConfig {
   const home = homedir();
   return {
     home: agentDeckHome(),

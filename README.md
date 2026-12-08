@@ -69,7 +69,7 @@ Cole no Claude Code (ou no Codex):
 ```text
 Instale o Agent Deck na minha máquina (não neste projeto) e deixe rodando e configurado:
 - Repositório: https://github.com/Oliveiiraa/agent-deck
-- Rode: curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+- Rode: curl -fsSL https://github.com/Oliveiiraa/agent-deck/releases/latest/download/install.sh | bash
 - Se eu tiver Docker rodando, ele usa Docker; se não, instala como serviço nativo (precisa do Node 22.18+).
 - No fim, me mostre o endereço "No iPad" que o instalador imprimir.
 ```
@@ -77,7 +77,7 @@ Instale o Agent Deck na minha máquina (não neste projeto) e deixe rodando e co
 ### ⚡ Um comando
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Oliveiiraa/agent-deck/main/install.sh | bash
+curl -fsSL https://github.com/Oliveiiraa/agent-deck/releases/latest/download/install.sh | bash
 ```
 
 ### 🐳 Com Docker
@@ -141,11 +141,11 @@ Assim, qualquer aparelho que já está com o painel aberto serve pra conectar o 
 
 ## Atualizações
 
-O painel confere no GitHub a cada 6 horas se saiu uma versão nova. Quando sai, aparece **Atualizar para vX** no rodapé. Com um toque:
+O painel confere no GitHub a cada 6 horas se saiu uma **release** nova. A `main` não conta: um commit só chega na máquina de alguém depois de virar release, e só o mantenedor pode publicar uma. Quando sai, aparece **Atualizar para vX** no rodapé. Com um toque:
 
 1. O painel deixa um pedido em `~/.agent-deck/requests/`. Ele mesmo não executa nada.
 2. Um atualizador pequeno, que roda no computador (launchd no macOS, systemd no Linux), vê o pedido e roda `agent-deck update`.
-3. O `agent-deck update` baixa a versão nova e reinstala no mesmo modo. **No Docker, ele reconstrói o container.**
+3. O `agent-deck update` baixa a release nova e reinstala no mesmo modo. **No Docker, ele baixa a imagem pronta do GHCR**, sem compilar nada.
 4. O painel fica fora do ar por alguns segundos e recarrega sozinho na versão nova.
 
 Pelo terminal, o mesmo processo é `agent-deck update`. O andamento fica em `~/.agent-deck/update.log`. Pra desligar a checagem de versão, coloque `AGENTDECK_UPDATE_CHECK=0` no `~/.agent-deck/agent-deck.env`. O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
@@ -236,6 +236,7 @@ agent-deck            # mostra de novo os links (deste computador e do iPad)
 | Comando | O que faz |
 |---|---|
 | `agent-deck status` | Diz se está rodando, em qual modo e porta, e se o plugin está instalado |
+| `agent-deck doctor` | Diagnóstico completo: serviço, porta, token, `.local`, atualizador, plugin e hooks. Cole a saída numa issue se precisar de ajuda |
 | `agent-deck open` | Abre o painel no navegador |
 | `agent-deck logs` | Acompanha os logs, no Docker, no launchd ou no systemd |
 | `agent-deck restart` | Reinicia o servidor |
@@ -269,10 +270,15 @@ npm install          # só ferramentas de tipo; o servidor não tem dependência
 npm run demo         # dados simulados em http://localhost:4777
 npm start            # lê as suas sessões de verdade
 npm run typecheck
+npm test             # testes da leitura das sessões e dos hooks
 claude plugin validate .
 ```
 
 O Node 22.18+ roda o TypeScript direto, sem etapa de build. PRs e issues são bem-vindos.
+
+## Contribuindo
+
+PRs são bem-vindos. Veja o [CONTRIBUTING](CONTRIBUTING.md). Falhas de segurança devem ser reportadas em privado, como explica o [SECURITY](SECURITY.md).
 
 ## Licença
 

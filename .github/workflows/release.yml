@@ -1,0 +1,101 @@
+name: Release
+
+# Publishes a version when the maintainer pushes a tag like v1.2.0:
+#   1. checks that the tag matches package.json and that the tests pass
+#   2. publishes the Docker image to ghcr.io/<owner>/agent-deck:<version> (amd64 + arm64)
+#   3. creates the GitHub release with the CHANGELOG notes and an install.sh pinned to the tag
+# Installed copies only update to releases, so nothing reaches users until this runs.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Tags v* are restricted to repository admins by a ruleset; this is a second lock.
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versão da tag = package.json
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::A tag v$tag não bate com o package.json ($pkg)."
+            exit 1
+          fi
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Notas da versão (CHANGELOG)
+        run: |
+          awk -v v="${{ steps.v.outputs.version }}" '
+            $0 ~ "^## " v "([^0-9.]|$)" { on=1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md não tem a seção '## ${{ steps.v.outputs.version }}'."
+            exit 1
+          fi
+          {
+            echo
+            echo "### Instalar"
+            echo '```bash'
+            echo "curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/install.sh | bash"
+            echo '```'
+            echo "Já tem instalado? Toque em **Atualizar** no painel ou rode \`agent-deck update\`."
+          } >> notes.md
+
+      - name: install.sh fixado nesta versão
+        run: |
+          mkdir -p dist
+          sed 's/^AGENTDECK_REF="${AGENTDECK_REF:-}"$/AGENTDECK_REF="${AGENTDECK_REF:-'"$GITHUB_REF_NAME"'}"/' install.sh > dist/install.sh
+          grep -q "AGENTDECK_REF:-$GITHUB_REF_NAME" dist/install.sh || { echo "::error::Não consegui fixar a versão no install.sh"; exit 1; }
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}
+            ${{ steps.v.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.licenses=MIT
+
+      - name: Cria a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/install.sh \
+            --title "Agent Deck ${GITHUB_REF_NAME}" --notes-file notes.md --verify-tag

@@ -23,7 +23,7 @@ export function isNewer(candidate: string, current: string): boolean {
 const STATUSES: ReadonlySet<string> = new Set(['idle', 'requested', 'running', 'done', 'failed']);
 
 /**
- * Checks GitHub for a newer version and relays "update" requests to the host.
+ * Checks GitHub for a newer release and relays "update" requests to the host.
  *
  * The web server never runs the update itself: it only drops a request file. A small
  * host-side service (scripts/updater.sh, under launchd/systemd) picks it up and runs
@@ -38,6 +38,7 @@ export class Updates {
   private status: UpdateStatus = 'idle';
   private statusAt: number | null = null;
   private message: string | null = null;
+  private releaseUrl: string | null = null;
 
   constructor(cfg: DeckConfig, current: string) {
     this.cfg = cfg;
@@ -60,15 +61,25 @@ export class Updates {
     setInterval(() => void this.readStatus(), 2000).unref();
   }
 
+  /**
+   * Only published releases count: a merge to main never reaches anyone's machine until the
+   * maintainer tags it (tags v* are restricted to repository admins).
+   */
   async check(): Promise<void> {
-    const url = `https://raw.githubusercontent.com/${this.cfg.repoSlug}/main/package.json`;
+    const url = `https://api.github.com/repos/${this.cfg.repoSlug}/releases/latest`;
     try {
-      const res = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) });
+      const res = await fetch(url, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': `agent-deck/${this.current}` },
+        signal: AbortSignal.timeout(8000),
+      });
       if (!res.ok) return;
-      const pkg: unknown = await res.json();
-      const v = typeof pkg === 'object' && pkg !== null ? (pkg as Record<string, unknown>)['version'] : null;
-      if (typeof v === 'string' && /^\d+\.\d+\.\d+/.test(v)) {
-        this.latest = v;
+      const rel: unknown = await res.json();
+      if (typeof rel !== 'object' || rel === null) return;
+      const r = rel as Record<string, unknown>;
+      const tag = r['tag_name'];
+      if (typeof tag === 'string' && /^v?\d+\.\d+\.\d+/.test(tag) && r['draft'] !== true && r['prerelease'] !== true) {
+        this.latest = tag.replace(/^v/, '');
+        this.releaseUrl = typeof r['html_url'] === 'string' ? r['html_url'] : null;
         this.checkedAt = Date.now();
       }
     } catch {
@@ -128,7 +139,7 @@ export class Updates {
       statusAt: this.statusAt,
       message: this.message,
       checkedAt: this.checkedAt,
-      changesUrl: `https://github.com/${this.cfg.repoSlug}/blob/main/CHANGELOG.md`,
+      changesUrl: this.releaseUrl ?? `https://github.com/${this.cfg.repoSlug}/blob/main/CHANGELOG.md`,
     };
   }
 }

@@ -143,9 +143,145 @@ cmd_restart() {
 
 cmd_update() {
   [ -d "$APP_DIR/.git" ] || die "$APP_DIR não é um clone git; atualize manualmente."
-  git -C "$APP_DIR" pull --ff-only || die "Não deu para atualizar (alterações locais em $APP_DIR?)."
+  if [ "$(get_var AGENTDECK_MANAGED)" = "1" ]; then
+    # Installed from a release: move to the newest release tag, never to main.
+    local slug tag
+    slug="$(get_var AGENTDECK_REPO_SLUG)"; slug="${slug:-Oliveiiraa/agent-deck}"
+    tag="$(curl -fsSL -m 10 -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$slug/releases/latest" 2>/dev/null \
+      | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
+    [ -n "$tag" ] || die "Não consegui ver a última release no GitHub (sem internet?)."
+    echo "Atualizando para $tag"
+    git -C "$APP_DIR" fetch --quiet --depth 1 origin "+refs/tags/$tag:refs/tags/$tag" \
+      || die "Não deu para baixar $tag."
+    git -C "$APP_DIR" checkout --quiet --force "$tag" || die "Não deu para trocar para $tag."
+  else
+    # A clone you manage (development): follow its branch.
+    echo "Clone de desenvolvimento em $APP_DIR: atualizando com git pull"
+    git -C "$APP_DIR" pull --ff-only || die "Não deu para atualizar (alterações locais ou commits não enviados em $APP_DIR?)."
+  fi
   if [ "$MODE" = "docker" ]; then exec "$APP_DIR/install.sh" --docker; fi
   exec "$APP_DIR/install.sh" --node
+}
+
+cmd_doctor() {
+  # Full health check. Never prints the token. Exit code 1 when something is broken.
+  local fails=0 warns=0
+  pass() { ok "$*"; }
+  fail() { bad "$*"; fails=$((fails + 1)); }
+  note() { printf '\033[33m!\033[0m %s\n' "$*"; warns=$((warns + 1)); }
+  hint() { dim "    → $*"; }
+
+  local version
+  version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$APP_DIR/package.json" 2>/dev/null | head -n 1)"
+  bold "Agent Deck ${version:+v$version} · $OS $(uname -r) · modo $MODE · porta $PORT"
+  echo
+
+  bold "Instalação"
+  [ -d "$APP_DIR" ] && pass "Código em $APP_DIR" || { fail "Código não encontrado em $APP_DIR"; hint "rode o install.sh de novo"; }
+  [ -n "$TOKEN" ] && pass "Token de acesso configurado" || { fail "Sem token em $ENV_FILE"; hint "rode o install.sh de novo"; }
+  if [ "$(get_var AGENTDECK_MANAGED)" = "1" ]; then
+    pass "Instalado a partir das releases ($(git -C "$APP_DIR" describe --tags --exact-match 2>/dev/null || echo 'sem tag'))"
+  else
+    note "Clone de desenvolvimento: atualiza com git pull, não pelas releases"
+  fi
+
+  echo; bold "Servidor"
+  case "$MODE" in
+    docker)
+      if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        fail "Docker não está rodando"; hint "abra o Docker Desktop"
+      else
+        local st img
+        st="$(docker inspect -f '{{.State.Status}}' agent-deck 2>/dev/null || echo 'ausente')"
+        img="$(docker inspect -f '{{.Config.Image}}' agent-deck 2>/dev/null || true)"
+        [ "$st" = "running" ] && pass "Container agent-deck rodando (${img:-?})" || { fail "Container agent-deck: $st"; hint "agent-deck restart ou rode o install.sh --docker"; }
+      fi ;;
+    launchd)
+      if launchctl print "gui/$(id -u)/$LAUNCHD_LABEL" >/dev/null 2>&1; then pass "Serviço do macOS carregado ($LAUNCHD_LABEL)"
+      else fail "Serviço do macOS não carregado"; hint "rode o install.sh de novo"; fi
+      local nv; nv="$(node -v 2>/dev/null || echo '')"
+      [ -n "$nv" ] && pass "Node $nv" || fail "Node não encontrado" ;;
+    systemd)
+      systemctl --user is-active --quiet agent-deck && pass "Serviço systemd ativo" || { fail "Serviço systemd parado"; hint "journalctl --user -u agent-deck -n 50"; } ;;
+    *) note "Rodando em segundo plano, sem serviço: não volta sozinho depois de reiniciar o computador" ;;
+  esac
+
+  if healthy; then
+    pass "Responde em http://localhost$SUFFIX"
+    if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$PORT/api/state?t=$TOKEN"; then pass "Token aceito pelo servidor"
+    else fail "O servidor recusou o token"; hint "agent-deck restart"; fi
+  else
+    fail "Não responde na porta $PORT"
+    if command -v lsof >/dev/null 2>&1; then
+      local who; who="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | awk 'NR==2{print $1" (pid "$2")"}')"
+      [ -n "$who" ] && hint "a porta $PORT está ocupada por $who; reinstale com --port <outra>"
+    fi
+    hint "veja: agent-deck logs"
+  fi
+
+  echo; bold "Rede"
+  local ip; ip="$(lan_ip)"
+  [ -n "$ip" ] && pass "IP na rede: $ip" || note "Sem IP de rede local (o iPad não vai conseguir abrir)"
+  if [ "$MDNS" = "1" ]; then
+    if mdns_running; then pass "Publicando $DECK_NAME.local"; else fail "$DECK_NAME.local não está sendo publicado"; hint "agent-deck restart"; fi
+    local resolved=""
+    if [ "$OS" = "Darwin" ]; then
+      resolved="$(dscacheutil -q host -a name "$DECK_NAME.local" 2>/dev/null | awk '/ip_address/{print $2; exit}')"
+    elif command -v avahi-resolve >/dev/null 2>&1; then
+      resolved="$(timeout 3 avahi-resolve -4 -n "$DECK_NAME.local" 2>/dev/null | awk '{print $2}')"
+    fi
+    if [ -n "$resolved" ]; then pass "$DECK_NAME.local resolve para $resolved"
+    else note "$DECK_NAME.local ainda não resolve nesta máquina"; hint "aguarde alguns segundos; outro aparelho com o mesmo nome? use agent-deck rename"; fi
+  else
+    note "Nome .local desligado: o iPad usa o IP (rode o install.sh sem --no-mdns para ligar)"
+  fi
+
+  echo; bold "Atualizações"
+  if [ "$(get_var AGENTDECK_UPDATER)" = "1" ]; then
+    if [ "$OS" = "Darwin" ]; then
+      launchctl print "gui/$(id -u)/dev.agentdeck.updater" >/dev/null 2>&1 && pass "Atualizador pelo painel ativo" || fail "Atualizador não carregado"
+    else
+      systemctl --user is-active --quiet agent-deck-updater.path && pass "Atualizador pelo painel ativo" || fail "Atualizador não está ativo"
+    fi
+  else
+    note "Atualização pelo painel desligada nesta instalação (use agent-deck update)"
+  fi
+  if [ -f "$AD_HOME/update.status" ]; then
+    local us; us="$(sed -n 's/^status=//p' "$AD_HOME/update.status")"
+    [ "$us" = "failed" ] && { note "A última atualização falhou"; hint "veja $AD_HOME/update.log"; } || pass "Última atualização: $us"
+  fi
+
+  echo; bold "Agentes"
+  local cdir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" n
+  if [ -d "$cdir/projects" ]; then
+    n="$(find "$cdir/projects" -name '*.jsonl' -mtime -1 2>/dev/null | wc -l | tr -d ' ')"
+    pass "Claude Code: $n sessão(ões) com atividade nas últimas 24 h"
+  else
+    note "Pasta do Claude Code não encontrada ($cdir/projects)"
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    if claude plugin list 2>/dev/null | grep -q 'agent-deck@agent-deck'; then pass "Plugin agent-deck instalado no Claude Code"
+    elif grep -qs '# agentdeck' "$cdir/settings.json"; then pass "Hooks no settings.json"
+    else fail "Plugin do Claude Code ausente: sem alertas de permissão"; hint "rode o install.sh de novo"; fi
+  else
+    note "Comando claude não encontrado"
+  fi
+  if healthy && curl -fsS -m 3 "http://127.0.0.1:$PORT/api/state?t=$TOKEN" 2>/dev/null | grep -q '"hooksSeen":true'; then
+    pass "Hooks chegando ao painel"
+  else
+    note "Nenhum hook recebido desde que o servidor subiu"; hint "use o Claude Code por um instante, ou rode /reload-plugins nas sessões abertas"
+  fi
+  local xdir="${CODEX_HOME:-$HOME/.codex}"
+  [ -d "$xdir/sessions" ] && pass "Codex: pasta de sessões encontrada" || dim "  (Codex não encontrado — tudo bem se você não usa)"
+
+  echo
+  if [ "$fails" -eq 0 ]; then
+    if [ "$warns" -gt 0 ]; then ok "Tudo funcionando ($warns aviso(s) acima)"; else ok "Tudo certo"; fi
+    return 0
+  fi
+  bad "$fails problema(s) encontrado(s). Cole esta saída numa issue se precisar de ajuda."
+  return 1
 }
 
 cmd_open() {
@@ -167,6 +303,7 @@ $(bold "agent-deck") — gerencia o Agent Deck instalado nesta máquina
 
   agent-deck              Mostra os links (neste computador e no iPad)
   agent-deck status       Se está rodando, modo, porta e plugin
+  agent-deck doctor       Diagnóstico completo (cole a saída numa issue se precisar)
   agent-deck open         Abre o painel no navegador
   agent-deck logs         Acompanha os logs
   agent-deck restart      Reinicia o servidor
@@ -181,6 +318,7 @@ EOF
 case "${1:-url}" in
   url|link|links) cmd_url ;;
   status) cmd_status ;;
+  doctor) cmd_doctor ;;
   open) cmd_open ;;
   logs|log) cmd_logs ;;
   start) cmd_start ;;

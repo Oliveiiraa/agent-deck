@@ -1,0 +1,25 @@
+name: Bug
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: O que você esperava e o que aconteceu de fato.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Saída do `agent-deck doctor`
+      description: Rode no terminal e cole aqui. Ele não mostra o token.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versões
+      description: Sistema, Claude Code (`claude --version`) e/ou Codex
+      placeholder: macOS 26.1 · Claude Code 2.1.300 · Codex 0.80

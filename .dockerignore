@@ -5,3 +5,7 @@ scripts
 .claude-plugin
 *.md
 config.json
+tests
+.github
+site
+CHANGELOG.md
